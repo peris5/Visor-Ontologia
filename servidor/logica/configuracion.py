@@ -19,7 +19,7 @@ class Configuracion:
     """
 
     # Papeles que puede tener un nodo auxiliar (ver papelesAuxiliares).
-    PAPELES_AUXILIARES = ["periodo", "lugar", "imagen", "fuente"]
+    PAPELES_AUXILIARES = ["periodo", "lugar", "imagen", "fuente", "material", "tecnica"]
 
     ORIGEN_POR_DEFECTO = "simulado"
     ORIGEN_SIMULADA_GRANDE = "simuladaGrande"
@@ -65,6 +65,7 @@ class Configuracion:
         self.__comprobar_entero_positivo("maxParticipantesEvidencia", problemas)
         self.__comprobar_texto("idioma", problemas)
         self.__comprobar_diccionario("nombresTipos", problemas)
+        self.__comprobar_credibilidad(problemas)
 
         # Estas dos solo se pueden mirar si lo anterior está bien.
         if len(problemas) == 0:
@@ -128,6 +129,38 @@ class Configuracion:
         """¿Se juntan los registros repetidos del mismo evento? (True si falta)"""
         return self.__datos.get("deduplicarEventos", True) is True
 
+    def get_credibilidad(self) -> dict[str, Any]:
+        """El bloque "credibilidad" (E8): de dónde y cómo se lee la
+        credibilidad de cada dato ({} si falta: se usan los valores por defecto
+        de NormalizadorCredibilidad, con deFuentes = True y combinarFuentes =
+        "maximo").
+        """
+        valor = self.__datos.get("credibilidad")
+        if not isinstance(valor, dict):
+            return {}
+        return valor
+
+    def get_credibilidad_de_fuentes(self) -> bool:
+        """¿Si el intermediario no tiene credibilidad, se busca en sus
+        fuentes (ExternalSource)? (True si falta)
+        """
+        return self.get_credibilidad().get("deFuentes", True) is True
+
+    def get_credibilidad_simulada(self) -> bool:
+        """¿Los datos simulados grandes llevan credibilidades y registros
+        falsos? (simulacionGrande.credibilidadSimulada; False si falta)
+        """
+        return self.get_simulacion_grande().get("credibilidadSimulada", False) is True
+
+    def cambiar_credibilidad_simulada(self, activada: bool) -> None:
+        """Activa o quita la credibilidad simulada sin tocar el archivo (lo
+        hace app.py si existe la variable VISOR_CREDIBILIDAD_SIMULADA).
+        """
+        self.__datos = dict(self.__datos)
+        simulacion = dict(self.get_simulacion_grande())
+        simulacion["credibilidadSimulada"] = activada
+        self.__datos["simulacionGrande"] = simulacion
+
     def get_simulacion_grande(self) -> dict[str, Any]:
         """Semilla y tamaños de los datos simulados grandes ({} si faltan: el
         generador usa los suyos).
@@ -150,6 +183,15 @@ class Configuracion:
     def get_etiquetas_auxiliares(self) -> list[str]:
         """Etiquetas de los nodos auxiliares (periodo, lugar, imagen, fuente)."""
         return self.__datos["etiquetasAuxiliares"]
+
+    def get_nombres_antiguos(self) -> list[str]:
+        """Nombres de diseños anteriores de la BD que el laboratorio cuenta si
+        aparecen ([] si falta).
+        """
+        nombres = self.__datos.get("nombresAntiguos", [])
+        if not isinstance(nombres, list):
+            return []
+        return nombres
 
     def get_papeles_auxiliares(self) -> dict[str, str]:
         """Etiqueta auxiliar → su papel ("Period" → "periodo")."""
@@ -232,6 +274,36 @@ class Configuracion:
         valor = self.__datos.get(nombre)
         if not isinstance(valor, str) or valor == "":
             problemas.append("falta '" + nombre + "' (un texto)")
+
+    def __comprobar_credibilidad(self, problemas: list[str]) -> None:
+        """(Privado) El bloque "credibilidad" es opcional; si está, tiene
+        que tener la forma esperada.
+        """
+        if "credibilidad" not in self.__datos:
+            return
+        bloque = self.__datos["credibilidad"]
+        if not isinstance(bloque, dict):
+            problemas.append("'credibilidad' debe ser un objeto")
+            return
+        propiedades = bloque.get("propiedades", [])
+        if not isinstance(propiedades, list) or len(propiedades) == 0:
+            problemas.append("'credibilidad.propiedades' debe ser una lista de textos")
+        else:
+            for propiedad in propiedades:
+                if not isinstance(propiedad, str) or propiedad == "":
+                    problemas.append("'credibilidad.propiedades' solo puede tener textos")
+                    break
+        if bloque.get("escala", "auto") not in ["auto", "unidad"]:
+            problemas.append("'credibilidad.escala' debe ser \"auto\" o \"unidad\"")
+        if bloque.get("combinarFuentes", "maximo") != "maximo":
+            problemas.append("'credibilidad.combinarFuentes' solo puede ser \"maximo\"")
+        valores = bloque.get("valoresTexto", {})
+        if not isinstance(valores, dict):
+            problemas.append("'credibilidad.valoresTexto' debe ser un objeto")
+        else:
+            for texto in valores:
+                if not Configuracion.__es_numero_entre_0_y_1(valores[texto]):
+                    problemas.append("'credibilidad.valoresTexto." + texto + "' debe ser un número entre 0 y 1")
 
     def __comprobar_papeles(self, problemas: list[str]) -> None:
         """(Privado) Cada auxiliar de papelesAuxiliares está en

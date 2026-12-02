@@ -1,5 +1,5 @@
 @startuml sec_cargar
-' Operación: cargar la aplicación.
+' Operación: cargar la aplicación (v5). Cuatro peticiones a la vez.
 !include estilo.iuml
 participant ":Aplicacion" as APP
 participant ":ClienteServicio" as CLI
@@ -9,18 +9,22 @@ participant ":Interfaz\nUsuario" as UI
 
 [-> APP : main()
 activate APP
+APP -> APP : leer public/relevancia.json
 par Promise.all
   APP -> CLI : obtenerConfiguracion()
 else
   APP -> CLI : obtenerNombres()
 else
   APP -> CLI : obtenerTipos()
+else
+  APP -> CLI : obtenerJerarquia()
 end
-note right of CLI : GET /api/configuracion,\n/api/nombres, /api/tipos
-CLI --> APP : configuración, nombres, tipos
-APP -> APP : ~#crearDependencias()
+note right of CLI : GET /api/configuracion, /api/nombres,\n/api/tipos, /api/jerarquia
+CLI --> APP : configuración, nombres, tipos, jerarquía
+APP -> APP : ~#crearDependencias(...)
+note right of APP : FabricaRelevancia.crear(relevancia, jerarquía)
 APP -> ESC : inicializar(contenedor, ctrl)
-APP -> UI : inicializar(raiz, ctrl)
+APP -> UI : inicializar(raiz, ctrl, contexto)
 APP -> CTRL : iniciar(entidadInicial)
 activate CTRL
 CTRL -> CTRL : ~#cargarSubgrafo(id, true)

@@ -1,5 +1,7 @@
 @startuml clases_cliente_general
-' Vista general del cliente: clases principales, sin miembros.
+' Vista general del cliente (v5): clases principales, sin miembros.
+' RepositorioVecindario es la caché de relaciones del navegador
+' (en el texto, «CacheRelaciones»).
 !include estilo.iuml
 hide members
 
@@ -15,6 +17,8 @@ package logica {
   class ControladorExploracion
   class GestorSubgrafos
   class ConstructorSubgrafo
+  interface EstrategiaRelevanciaNodos
+  class RelevanciaNodosTresCapas
 }
 package datos {
   class ClienteServicio
@@ -22,6 +26,7 @@ package datos {
 }
 package modelo {
   class Subgrafo
+  class ResultadoRelevanciaNodo
 }
 
 InterfazUsuario *-- "7" ComponenteUI
@@ -32,8 +37,11 @@ ControladorExploracion --> InterfazUsuario
 ControladorExploracion --> EscenaGrafo
 ControladorExploracion --> GestorSubgrafos
 GestorSubgrafos --> ClienteServicio
-GestorSubgrafos ..> RepositorioVecindario : crea
+GestorSubgrafos *-- RepositorioVecindario
 GestorSubgrafos ..> ConstructorSubgrafo : crea
+GestorSubgrafos --> EstrategiaRelevanciaNodos
+EstrategiaRelevanciaNodos <|.. RelevanciaNodosTresCapas
+RelevanciaNodosTresCapas ..> ResultadoRelevanciaNodo : crea
 ConstructorSubgrafo --> RepositorioVecindario
 ConstructorSubgrafo ..> Subgrafo : crea
 @enduml

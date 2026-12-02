@@ -1,5 +1,6 @@
 @startuml sec_puntero
-' Operación: etiqueta flotante al pasar el puntero.
+' Operación: etiqueta flotante al pasar el puntero (v5). No pasa por el
+' controlador.
 !include estilo.iuml
 actor Usuario
 participant ":Selector\nInteraccion" as SEL
@@ -7,10 +8,13 @@ participant ":EscenaGrafo" as ESC
 
 Usuario -> SEL : mueve el puntero
 activate SEL
+SEL -> SEL : ~#detectarObjeto(evento)
 SEL -> ESC : getObjetosSeleccionables()
 ESC --> SEL : objetos visibles
 alt hay un nodo o relación debajo
-  SEL -> SEL : ~#mostrarEtiqueta()
+  SEL -> SEL : textoDeNodo(nodo) o\ntextoDeRelacion(relacion)
+  note right : nombre y por qué es relevante,\ncon la credibilidad si es < 1;\nse escribe con textContent
+  SEL -> SEL : ~#mostrarEtiqueta(visual, evento)
 else
   SEL -> SEL : ocultarEtiqueta()
 end

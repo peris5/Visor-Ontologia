@@ -2,9 +2,9 @@ import { EscenariosPrueba } from './EscenariosPrueba.js';
 import { OrigenRelevancia } from '../modelo/OrigenRelevancia.js';
 
 /**
- * Las propiedades P0–P16 que debe cumplir la relevancia, con los mismos
+ * Las propiedades P0–P23 que debe cumplir la relevancia, con los mismos
  * escenarios y comprobaciones que propiedades() de
- * docs/prototipo_relevancia_v4.mjs. Las usan la pestaña «Propiedades» del
+ * docs/prototipo_relevancia_v5.mjs. Las usan la pestaña «Propiedades» del
  * laboratorio y pruebasPropiedadesRelevancia.js.
  *
  * Se calculan con f_t = 1 (EscenariosPrueba.conTiempoNeutro): la época de la
@@ -15,7 +15,7 @@ export class PropiedadesRelevancia {
   static UMBRAL = 0.3;
   static MAX_NODOS = 150;
   // Los valores con los que se repite todo (botón «Robustez»).
-  static RHOS = [0.3, 0.5, 0.7];
+  static LAMBDAS = [0.3, 0.5, 0.7];
   static DELTAS = [0.4, 0.5, 0.7, 0.9];
 
   #configuracion;
@@ -58,27 +58,34 @@ export class PropiedadesRelevancia {
     this.#anotar(salida, "P14", "Las obras y el lugar no diluyen a las personas", this.#p14());
     this.#anotar(salida, "P15", "El mismo evento registrado dos veces cuenta una", this.#p15());
     this.#anotar(salida, "P16", "Pocos registrados no hacen íntimo un evento", this.#p16());
+    this.#anotar(salida, "P17", "STUDENT_OF y Apprenticeship cuentan como la mentoría", this.#p17(base));
+    this.#anotar(salida, "P18", "En un empate entran las obras con más relaciones", this.#p18());
+    this.#anotar(salida, "P19", "Sin credibilidades, o todas a 1, da lo mismo que la v4", this.#p19());
+    this.#anotar(salida, "P20", "Lo poco creíble cuenta según su credibilidad", this.#p20(base));
+    this.#anotar(salida, "P21", "Un rumor no se vuelve seguro por otra relación segura", this.#p21());
+    this.#anotar(salida, "P22", "Subir una credibilidad o añadir un dato dudoso no baja a nadie", this.#p22());
+    this.#anotar(salida, "P23", "Un evento duplicado usa la mayor credibilidad", this.#p23());
     return salida;
   }
 
   /**
-   * Repite las propiedades moviendo ρ (λ en el prototipo) y δ.
+   * Repite las propiedades moviendo λ (antes ρ, rho) y δ.
    *
-   * @returns {Object} { combinaciones, fallos: [{ clave, rho, delta, detalle }] }
+   * @returns {Object} { combinaciones, fallos: [{ clave, lambda, delta, detalle }] }
    */
   robustez() {
     const fallos = [];
     let combinaciones = 0;
-    for (let i = 0; i < PropiedadesRelevancia.RHOS.length; i++) {
+    for (let i = 0; i < PropiedadesRelevancia.LAMBDAS.length; i++) {
       for (let j = 0; j < PropiedadesRelevancia.DELTAS.length; j++) {
         const configuracion = Object.assign({}, this.#configuracion);
-        configuracion.rho = PropiedadesRelevancia.RHOS[i];
+        configuracion.lambda = PropiedadesRelevancia.LAMBDAS[i];
         configuracion.delta = PropiedadesRelevancia.DELTAS[j];
         const lista = new PropiedadesRelevancia(configuracion, this.#deduplicar).comprobar();
         combinaciones = combinaciones + 1;
         for (let n = 0; n < lista.length; n++) {
           if (!lista[n].ok) {
-            fallos.push({ clave: lista[n].clave, rho: configuracion.rho, delta: configuracion.delta,
+            fallos.push({ clave: lista[n].clave, lambda: configuracion.lambda, delta: configuracion.delta,
               detalle: lista[n].detalle });
           }
         }
@@ -91,7 +98,7 @@ export class PropiedadesRelevancia {
 
   #p0() {
     const escenarios = [EscenariosPrueba.ana(), EscenariosPrueba.academia(), EscenariosPrueba.circulo(),
-      EscenariosPrueba.maestroProlifico(true)];
+      EscenariosPrueba.maestroProlifico(true), EscenariosPrueba.ana(0.4)];
     let maxima = 0;
     let iguales = true;
     for (let i = 0; i < escenarios.length; i++) {
@@ -103,7 +110,8 @@ export class PropiedadesRelevancia {
       iguales = iguales && rapido.size === literal.size;
       for (const [id, resultado] of literal) {
         if (rapido.has(id)) {
-          maxima = Math.max(maxima, Math.abs(resultado.getRelevancia() - rapido.get(id).getRelevancia()));
+          maxima = Math.max(maxima, Math.abs(resultado.getRelevancia() - rapido.get(id).getRelevancia()),
+            Math.abs(resultado.getCredibilidad() - rapido.get(id).getCredibilidad()));
         } else {
           iguales = false;
         }
@@ -234,16 +242,7 @@ export class PropiedadesRelevancia {
   }
 
   #p12() {
-    const escenario = EscenariosPrueba.artistaProlifica();
-    const resultados = this.#calcular(escenario);
-    const elegibles = EscenariosPrueba.piezas(this.#configuracion).seleccionador.elegibles(resultados, escenario.central,
-      true);
-    const dentro = new Set();
-    for (let i = 0; i < elegibles.length && dentro.size < PropiedadesRelevancia.MAX_NODOS - 1; i++) {
-      if (elegibles[i].getRelevancia() > PropiedadesRelevancia.UMBRAL) {
-        dentro.add(elegibles[i].getEntidad().getId());
-      }
-    }
+    const dentro = this.#dentro(EscenariosPrueba.artistaProlifica(false));
     let alumnas = 0;
     for (let i = 0; i < 12; i++) {
       if (dentro.has("alumna" + i)) {
@@ -305,7 +304,201 @@ export class PropiedadesRelevancia {
     };
   }
 
+  #p17(base) {
+    const conDirecta = this.#calcular(EscenariosPrueba.anaEquivalente("STUDENT_OF"));
+    const conAprendizaje = this.#calcular(EscenariosPrueba.anaEquivalente("Apprenticeship"));
+    let ok = true;
+    const nodos = ["joaquin", "paseo"];
+    for (let i = 0; i < nodos.length; i++) {
+      const esperado = base.get(nodos[i]).getRelevancia();
+      ok = ok && Math.abs(conDirecta.get(nodos[i]).getRelevancia() - esperado) < PropiedadesRelevancia.EPS &&
+        Math.abs(conAprendizaje.get(nodos[i]).getRelevancia() - esperado) < PropiedadesRelevancia.EPS;
+    }
+    return { ok: ok,
+      detalle: "Joaquín " + conDirecta.get("joaquin").getRelevancia().toFixed(3) + " y " +
+        conAprendizaje.get("joaquin").getRelevancia().toFixed(3) + " · Paseo " +
+        conDirecta.get("paseo").getRelevancia().toFixed(3) + " y " + conAprendizaje.get("paseo").getRelevancia().toFixed(3) +
+        " (mentoría: " + base.get("joaquin").getRelevancia().toFixed(3) + " y " +
+        base.get("paseo").getRelevancia().toFixed(3) + ")" };
+  }
+
+  #p18() {
+    const escenario = EscenariosPrueba.artistaProlifica(true);
+    const dentro = this.#dentro(escenario);
+    let obras = 0;
+    let documentadas = 0;
+    for (const id of dentro) {
+      if (escenario.entidades[id][0] === "HeritageItem") {
+        obras = obras + 1;
+      }
+      if (id.indexOf("propia") === 0) {
+        const numero = Number(id.substring("propia".length));
+        if (numero >= 100 && numero < 150) {
+          documentadas = documentadas + 1;
+        }
+      }
+    }
+    return { ok: documentadas === 50,
+      detalle: "de 200 obras con S = 1 entran " + obras + "; de las 50 más documentadas, " + documentadas };
+  }
+
+  #p19() {
+    const v4 = EscenariosPrueba.sinCambiosV5(this.#configuracion);
+    const escenarios = [EscenariosPrueba.ana(), EscenariosPrueba.academia(), EscenariosPrueba.circulo(),
+      EscenariosPrueba.maestroProlifico(true), EscenariosPrueba.ana(1)];
+    let maxima = 0;
+    for (let i = 0; i < escenarios.length; i++) {
+      const con = this.#calcular(escenarios[i]);
+      const sin = EscenariosPrueba.calcular(escenarios[i], v4);
+      for (const [id, resultado] of sin) {
+        maxima = Math.max(maxima, Math.abs(resultado.getRelevancia() - con.get(id).getRelevancia()));
+      }
+    }
+    return { ok: maxima < 1e-12, detalle: "diferencia máxima " + maxima.toExponential(1) };
+  }
+
+  #p20(base) {
+    const credibilidades = [1, 0.6, 0.3];
+    const joaquin = [];
+    const paseo = [];
+    let ok = true;
+    let opacidad = 0;
+    for (let i = 0; i < credibilidades.length; i++) {
+      const kappa = credibilidades[i];
+      const resultados = this.#calcular(EscenariosPrueba.ana(kappa));
+      const j = resultados.get("joaquin");
+      const p = resultados.get("paseo");
+      joaquin.push(j.getRelevancia().toFixed(3));
+      paseo.push(p.getRelevancia().toFixed(3));
+      ok = ok && Math.abs(j.getRelevancia() - base.get("joaquin").getRelevancia() * kappa) < PropiedadesRelevancia.EPS &&
+        Math.abs(p.getRelevancia() - base.get("paseo").getRelevancia() * kappa) < PropiedadesRelevancia.EPS &&
+        Math.abs(j.getCredibilidad() - kappa) < PropiedadesRelevancia.EPS && j.getCerteza() === 1;
+      opacidad = j.getOpacidad(PropiedadesRelevancia.#opacidadMinima(this.#configuracion));
+    }
+    return { ok: ok, detalle: "κ = 1 / 0,6 / 0,3 → Joaquín " + joaquin.join(" / ") + " · Paseo " + paseo.join(" / ") +
+      " · opacidad de Joaquín con κ 0,3: " + opacidad.toFixed(3) };
+  }
+
+  #p21() {
+    const rel = EscenariosPrueba.rel;
+    const mentoria = function (credibilidad) {
+      return rel("Mentorship", { ana: "aprendiz", joaquin: "maestro" }, { desde: 1900, hasta: 1910 }, null, credibilidad);
+    };
+    const conRumor = EscenariosPrueba.sinPareja(EscenariosPrueba.ana(), "ana", "joaquin");
+    conRumor.parejas.push({ a: "ana", b: "joaquin", pruebas: [rel("Friendship"), mentoria(0.3)] });
+    const conSegura = EscenariosPrueba.sinPareja(EscenariosPrueba.ana(), "ana", "joaquin");
+    conSegura.parejas.push({ a: "ana", b: "joaquin", pruebas: [rel("Friendship"), mentoria()] });
+    const soloAmigos = EscenariosPrueba.sinPareja(EscenariosPrueba.ana(), "ana", "joaquin");
+    soloAmigos.parejas.push({ a: "ana", b: "joaquin", pruebas: [rel("Friendship")] });
+    const rumor = this.#calcular(conRumor).get("joaquin").getRelevancia();
+    const segura = this.#calcular(conSegura).get("joaquin").getRelevancia();
+    const amigos = this.#calcular(soloAmigos).get("joaquin").getRelevancia();
+    return { ok: rumor < segura - 0.1 && rumor > amigos + PropiedadesRelevancia.EPS,
+      detalle: "amistad " + amigos.toFixed(3) + " · amistad + mentoría κ 0,3 " + rumor.toFixed(3) +
+        " · amistad + mentoría segura " + segura.toFixed(3) };
+  }
+
+  /**
+   * 300 cambios al azar (con semilla, siempre los mismos) en el ejemplo de
+   * Ana con credibilidades al azar: subir la de una prueba o añadir una
+   * amistad dudosa entre dos entidades. Ninguna S debe bajar.
+   */
+  #p22() {
+    const azar = PropiedadesRelevancia.#crearAzar(2026);
+    const nombres = Object.keys(EscenariosPrueba.ana().entidades);
+    let ok = true;
+    let detalle = "";
+    let comparaciones = 0;
+    for (let prueba = 0; prueba < 300; prueba++) {
+      const antes = EscenariosPrueba.copiaProfunda(EscenariosPrueba.ana());
+      for (let i = 0; i < antes.parejas.length; i++) {
+        for (let k = 0; k < antes.parejas[i].pruebas.length; k++) {
+          antes.parejas[i].pruebas[k].credibilidad = 0.05 + 0.9 * azar();
+        }
+      }
+      const despues = EscenariosPrueba.copiaProfunda(antes);
+      if (azar() < 0.5) {
+        const par = despues.parejas[Math.floor(azar() * despues.parejas.length)];
+        const cambiada = par.pruebas[Math.floor(azar() * par.pruebas.length)];
+        cambiada.credibilidad = cambiada.credibilidad + (1 - cambiada.credibilidad) * azar();
+      } else {
+        const a = nombres[Math.floor(azar() * nombres.length)];
+        let b = nombres[Math.floor(azar() * nombres.length)];
+        if (b === a) {
+          b = "ana";
+        }
+        if (b === a) {
+          b = "luis";
+        }
+        despues.parejas.push({ a: a, b: b, pruebas: [EscenariosPrueba.rel("Friendship", null, null, null, 0.05 + 0.5 * azar())] });
+      }
+      const resultadosAntes = this.#calcular(antes);
+      const resultadosDespues = this.#calcular(despues);
+      for (const [id, resultado] of resultadosAntes) {
+        comparaciones = comparaciones + 1;
+        const nuevo = resultadosDespues.get(id);
+        if (nuevo === undefined || nuevo.getRelevancia() < resultado.getRelevancia() - PropiedadesRelevancia.EPS) {
+          ok = false;
+          detalle = "baja " + id + " en el cambio " + prueba;
+        }
+      }
+    }
+    if (ok) {
+      detalle = comparaciones + " valores comparados, ninguno baja";
+    }
+    return { ok: ok, detalle: detalle };
+  }
+
+  #p23() {
+    const solo = this.#evidencia(this.#derivar(EscenariosPrueba.duplicados(null, 0.8)), "ana", "bea").getFuerza();
+    const duplicado = this.#evidencia(this.#derivar(EscenariosPrueba.duplicados("1920-05-14", 0.4, 0.8)), "ana", "bea")
+      .getFuerza();
+    const alReves = this.#evidencia(this.#derivar(EscenariosPrueba.duplicados("1920-05-14", 0.8, 0.4)), "ana", "bea")
+      .getFuerza();
+    return { ok: Math.abs(solo - duplicado) < PropiedadesRelevancia.EPS && Math.abs(duplicado - alReves) < PropiedadesRelevancia.EPS,
+      detalle: "registro de 0,8 solo " + solo.toFixed(3) + " · con otro de 0,4 " + duplicado.toFixed(3) +
+        " (en otro orden " + alReves.toFixed(3) + ")" };
+  }
+
   // ───────────── Privados: ayudas ─────────────
+
+  /**
+   * Los ids que entran con el umbral y el máximo, con las cuotas y el
+   * desempate (que cuenta las relaciones de la caché).
+   */
+  #dentro(escenario) {
+    const cache = EscenariosPrueba.cache(escenario);
+    const piezas = EscenariosPrueba.piezas(this.#configuracion);
+    const resultados = piezas.estrategia.calcular(cache.entidad(escenario.central), cache);
+    const elegibles = piezas.seleccionador.elegibles(resultados, escenario.central, true, cache);
+    const dentro = new Set();
+    for (let i = 0; i < elegibles.length && dentro.size < PropiedadesRelevancia.MAX_NODOS - 1; i++) {
+      if (elegibles[i].getRelevancia() > PropiedadesRelevancia.UMBRAL) {
+        dentro.add(elegibles[i].getEntidad().getId());
+      }
+    }
+    return dentro;
+  }
+
+  /** La opacidad mínima de la configuración (0,25 si no está). */
+  static #opacidadMinima(configuracion) {
+    if (typeof configuracion.opacidadMinima === "number") {
+      return configuracion.opacidadMinima;
+    }
+    return 0.25;
+  }
+
+  /** Números al azar con semilla (el mismo generador que el prototipo): siempre la misma serie. */
+  static #crearAzar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t = t ^ (t + Math.imul(t ^ (t >>> 7), t | 61));
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
 
   #calcular(escenario) {
     return EscenariosPrueba.calcular(escenario, this.#configuracion);

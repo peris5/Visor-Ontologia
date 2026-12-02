@@ -1,0 +1,94 @@
+@startuml refracts_modelo
+' Capítulo 4. Modelo de datos de REFRACTS (docs/diseno_bd_refracts.json):
+' cada etiqueta es una clase, IS_A es una generalización y cada tipo de
+' relación de Neo4j, una asociación con sus propiedades entre llaves.
+' Azul: entidad; naranja: intermediario; verde: auxiliar; discontinuo:
+' agrupación (no es etiqueta). «credibility?»: propiedad opcional que lee
+' el servidor (aún no se sabe cómo la guardará REFRACTS).
+!include estilo.iuml
+skinparam class {
+  BackgroundColor<<entidad>> #E8F0FE
+  BorderColor<<entidad>> #2F5FA7
+  BackgroundColor<<intermediario>> #FFF4E0
+  BorderColor<<intermediario>> #8A5A12
+  BackgroundColor<<auxiliar>> #EEF6EE
+  BorderColor<<auxiliar>> #1F6B4F
+  BorderStyle<<agrupacion>> dashed
+}
+hide <<entidad>> stereotype
+hide <<intermediario>> stereotype
+hide <<auxiliar>> stereotype
+hide <<agrupacion>> stereotype
+
+class "«Entidad»" as Entidad <<agrupacion>>
+class Person <<entidad>> {
+  name, lastName
+}
+class Creator <<entidad>>
+class Painter <<entidad>>
+class Organization <<entidad>> {
+  name_es, name_ca, name_en
+}
+class HeritageItem <<entidad>> {
+  name_es, name_ca, name_en
+}
+
+class "«Intermediario»" as Intermediario <<agrupacion>> {
+  name_es, name_ca, name_en
+  <i>credibility?</i>
+}
+class Relationship <<intermediario>>
+class Related <<intermediario>>
+class Marriage <<intermediario>>
+class Mentorship <<intermediario>>
+class Friendship <<intermediario>>
+class Professional <<intermediario>> {
+  <i>Employement, coworking</i>
+}
+class Event <<intermediario>> {
+  <i>Work, Wedding, Fund,</i>
+  <i>Birth, Death, Live</i>
+}
+class Creation <<intermediario>> {
+  <i>Paint, Design</i>
+}
+class Exposition <<intermediario>>
+
+class Period <<auxiliar>> {
+  from, to
+}
+class Ubication <<auxiliar>>
+class Image <<auxiliar>>
+class ExternalSource <<auxiliar>> {
+  <i>Book, Web, API</i>
+  <i>credibility?</i>
+}
+
+Entidad <|-- Person
+Entidad <|-- Organization
+Entidad <|-- HeritageItem
+Person <|-- Creator
+Creator <|-- Painter
+Intermediario <|-- Relationship
+Intermediario <|-- Event
+Relationship <|-- Related
+Related <|-- Marriage
+Relationship <|-- Mentorship
+Relationship <|-- Friendship
+Relationship <|-- Professional
+Event <|-- Creation
+Event <|-- Exposition
+
+Person -- Relationship : HAS_ROLE_IN\n{role, credibility?}
+Person -- Event : PARTICIPATES_IN\n{role, credibility?}
+Creation -- HeritageItem : PRODUCED, CREATE
+Exposition -- HeritageItem : IS_EXPOSED
+Intermediario -- Organization : OCURRED_AT\n(lugar)
+Intermediario -- Period : OCURRED_DURING
+Intermediario -- Ubication : TOOK_PLACE_AT
+Organization -- Ubication : LOCATED_IN
+Ubication -- Ubication : IS_IN
+Intermediario -- ExternalSource : HAS_EXTERNAL_SOURCE\n{credibility?}
+Entidad -- ExternalSource : HAS_EXTERNAL_SOURCE
+Entidad -- Image : HAS_IMAGE
+@enduml

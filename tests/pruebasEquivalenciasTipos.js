@@ -22,6 +22,14 @@ const MENTORIA = new TipoRelacion("Mentorship", "Mentoría", "#000000", ["Relati
 const CREACION = new TipoRelacion("Creation", "Creación", "#000000", ["Event"]);
 const PINTURA = new TipoRelacion("Paint", "Pintura", "#000000", ["Creation", "Event"]);
 
+/** La del prototipo sin tipos equivalentes ni roles por dirección. */
+function configuracionSinEquivalencias() {
+  const configuracion = configuracionEscenario();
+  configuracion.tiposEquivalentes = {};
+  configuracion.rolesPorDireccion = {};
+  return configuracion;
+}
+
 function configuracionConEquivalencias() {
   const configuracion = configuracionEscenario();
   configuracion.tiposEquivalentes = { STUDENT_OF: "Mentorship", Apprenticeship: "Mentorship" };
@@ -55,7 +63,7 @@ prueba("Equivalencias: usa el peso, los pesos por rol, la tabla T y los pares te
     comprobarIgual(piezas.tabla.getT(MENTORIA, "maestro", tipos[i]), 0.6, nombre + ": también como segundo tramo");
     comprobarIgual(piezas.temporal.buscarPar(tipos[i], PINTURA).modo, "antesODurante", nombre + ": par temporal");
   }
-  const sin = crearPiezas(configuracionEscenario());
+  const sin = crearPiezas(configuracionSinEquivalencias());
   comprobarIgual(sin.compuesta.getPeso(STUDENT_OF, "maestro"), 0.4, "sin equivalencias, el peso por defecto");
   comprobarIgual(sin.compuesta.getPeso(APRENDIZAJE, "maestro"), 0.6, "sin equivalencias, el de Professional");
 });
@@ -107,7 +115,7 @@ prueba("Equivalencias: al revés, «Joaquín STUDENT_OF Ana», él es el aprendi
 });
 
 prueba("Equivalencias: sin configurar nada, STUDENT_OF sigue con el peso por defecto", function () {
-  const resultados = anaConStudentOf("ana", "joaquin", configuracionEscenario());
+  const resultados = anaConStudentOf("ana", "joaquin", configuracionSinEquivalencias());
   comprobarIgual(redondear(resultados.get("joaquin").getRelevancia()), 0.4, "0,40, sin asimetría");
 });
 

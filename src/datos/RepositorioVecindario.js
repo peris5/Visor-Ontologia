@@ -4,6 +4,7 @@ import { TipoRelacion } from '../modelo/TipoRelacion.js';
 import { Relacion } from '../modelo/Relacion.js';
 import { Periodo } from '../modelo/Periodo.js';
 import { PaletaColores } from '../logica/PaletaColores.js';
+import { NormalizadorCredibilidad } from '../logica/NormalizadorCredibilidad.js';
 
 /**
  * La CACHÉ en memoria de las relaciones que ha enviado el servidor
@@ -41,6 +42,7 @@ export class RepositorioVecindario extends RepositorioDatos {
   #completas;
   #contexto;
   #version;
+  #credibilidad;
 
   /**
    * @param {Object|null} datosIniciales - una respuesta de /api/relaciones
@@ -53,6 +55,7 @@ export class RepositorioVecindario extends RepositorioDatos {
       throw new Error("El repositorio necesita el contexto (idioma, nombresTipos, etiquetasEntidad y tipos).");
     }
     this.#contexto = contexto;
+    this.#credibilidad = new NormalizadorCredibilidad(contexto.credibilidad);
     this.#version = 0;
     this.#entidades = new Map();
     this.#relaciones = new Map();
@@ -377,7 +380,28 @@ export class RepositorioVecindario extends RepositorioDatos {
         participantesPorClase: datos.participantesPorClase,
         via: datos.via,
         idsIntermediarios: datos.idsIntermediarios,
-        dibujable: datos.dibujable
+        dibujable: datos.dibujable,
+        credibilidad: this.#credibilidad.normalizar(datos.credibilidad),
+        credibilidadOrigen: datos.credibilidadOrigen,
+        credibilidadParticipacion: this.#participaciones(datos.credibilidadParticipacion),
+        credibilidadPropiedad: datos.credibilidadPropiedad,
+        credibilidadNoValida: datos.credibilidadNoValida,
+        falsoSimulado: datos.falsoSimulado === true
       });
+  }
+
+  /** La credibilidad de cada participación, normalizada (E8). */
+  #participaciones(enBruto) {
+    const resultado = {};
+    if (enBruto === undefined || enBruto === null) {
+      return resultado;
+    }
+    for (const id of Object.keys(enBruto)) {
+      const valor = this.#credibilidad.normalizar(enBruto[id]);
+      if (valor !== null) {
+        resultado[id] = valor;
+      }
+    }
+    return resultado;
   }
 }

@@ -1,0 +1,40 @@
+@startuml actividad_explorar
+' Capítulo 4. Actividades de CU-04 y CU-05 (v5): las dos únicas consultas
+' al servidor y, a partir de ahí, todo en el navegador.
+!include estilo.iuml
+
+|Usuario|
+start
+:Elige una entidad\n(CU-01, CU-06 o CU-07);
+|Navegador|
+if (¿Tiene ya todas las relaciones\nde la entidad de partida?) then (no)
+  |Servidor|
+  :Deriva las relaciones de la entidad,
+  junta los eventos repetidos
+  y lee la credibilidad de cada dato;
+  note right: 1.ª tanda\nPOST /api/relaciones
+  |Navegador|
+else (sí)
+endif
+:Calcula la evidencia con cada vecino
+y elige los nodos directos;
+if (¿Faltan relaciones de algún directo?) then (sí)
+  |Servidor|
+  :Deriva las relaciones de esos
+  directos (en trozos de 200);
+  note right: 2.ª tanda\nPOST /api/relaciones
+  |Navegador|
+else (no)
+endif
+:Calcula R, C, S y K de cada entidad;
+:Elige el umbral inicial (unos 30 nodos);
+:Selecciona los nodos: S > umbral,
+como mucho 150 y 50 obras;
+:Dibuja la red: distancia según S,
+transparencia según C · K,
+discontinuo lo no declarado;
+|Usuario|
+:Ve la red y el panel
+de la entidad de partida;
+stop
+@enduml

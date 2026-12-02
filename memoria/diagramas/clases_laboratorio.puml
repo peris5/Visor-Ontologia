@@ -1,0 +1,63 @@
+@startuml clases_laboratorio
+' Paquete laboratorio (cliente, laboratorio.html), v5. No se enlaza desde
+' la interfaz. Usa las MISMAS clases que la aplicación (FabricaRelevancia,
+' GestorSubgrafos, ClienteServicio), que se dibujan sin miembros.
+!include estilo.iuml
+
+class Laboratorio {
+  + {static} main()
+  - medir()
+  - comparar()
+  - descargarInforme()
+}
+class PropiedadesRelevancia {
+  + comprobar() : P0–P23
+  + robustez()
+}
+class EscenariosPrueba {
+  + {static} ana(credibilidad)
+  + {static} derivarDatos(...)
+}
+class MedidorMuestra {
+  + medir(muestra, config, alAvanzar)
+}
+class MedidasRelevancia {
+  + anotar(subgrafo, resultados, ...)
+  + resumen()
+}
+class AnalizadorTipos {
+  + anotarCache(cache)
+  + resumen(muestra)
+}
+class PruebaMonotonia {
+  + comprobar(ids, config, semilla)
+}
+class InformeLaboratorio {
+  + {static} crear(datos)
+}
+class Estadistica {
+  + {static} mediana(valores)
+  + {static} percentil(valores, f)
+}
+class "ClienteServicio\n<i>(datos)</i>" as ClienteServicio
+class "GestorSubgrafos\n<i>(logica)</i>" as GestorSubgrafos
+class "FabricaRelevancia\n<i>(logica)</i>" as FabricaRelevancia
+hide ClienteServicio members
+hide GestorSubgrafos members
+hide FabricaRelevancia members
+
+Laboratorio --> ClienteServicio
+Laboratorio ..> PropiedadesRelevancia
+Laboratorio ..> MedidorMuestra
+Laboratorio ..> PruebaMonotonia
+Laboratorio ..> InformeLaboratorio
+PropiedadesRelevancia ..> EscenariosPrueba
+EscenariosPrueba ..> FabricaRelevancia
+MedidorMuestra ..> GestorSubgrafos : crea
+MedidorMuestra ..> FabricaRelevancia
+MedidorMuestra ..> MedidasRelevancia : crea
+MedidorMuestra ..> AnalizadorTipos : crea
+PruebaMonotonia --> MedidorMuestra
+MedidasRelevancia ..> Estadistica
+InformeLaboratorio ..> Estadistica
+@enduml

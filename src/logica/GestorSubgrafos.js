@@ -107,7 +107,7 @@ export class GestorSubgrafos {
     const resultados = this.#estrategiaNodos.calcular(this.#cache.entidad(idEntidad), this.#cache);
     // Las relevancias de los que pueden entrar (con las cuotas ya aplicadas):
     // los mismos que verá ConstructorSubgrafo con cualquier umbral.
-    const elegibles = this.#seleccionador.elegibles(resultados, idEntidad, this.#mostrarDeducidos);
+    const elegibles = this.#seleccionador.elegibles(resultados, idEntidad, this.#mostrarDeducidos, this.#cache);
     const relevancias = [];
     for (let i = 0; i < elegibles.length; i++) {
       relevancias.push(elegibles[i].getRelevancia());

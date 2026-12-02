@@ -219,7 +219,7 @@ export class SelectorInteraccion {
 
   /**
    * Texto de la etiqueta de un nodo: su nombre y de dónde sale su relevancia
-   * («Marta Soler — Coinciden en 3 exposiciones · Amistad con Luis Peris»).
+   * («Marta Soler — Coinciden en 3 exposiciones · además, a través de Luis Peris (Amistad)»).
    * Es estático para poder probarlo sin WebGL.
    */
   static textoDeNodo(nodo) {

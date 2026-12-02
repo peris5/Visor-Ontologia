@@ -4,6 +4,7 @@ from typing import Any
 
 from servidor.logica.clasificador_etiquetas import ClasificadorEtiquetas
 from servidor.logica.configuracion import Configuracion
+from servidor.logica.normalizador_credibilidad import NormalizadorCredibilidad
 
 # Consulta Cypher de REFERENCIA para el repositorio de Neo4j (no se usa todavía).
 # Obtiene, para las entidades pedidas ($ids), las otras entidades unidas a
@@ -36,10 +37,10 @@ from servidor.logica.configuracion import Configuracion
 # Los eventos repetidos (deduplicarEventos) se buscan UNA vez al arrancar,
 # solo leyendo, y se juntan en memoria:
 #
-#   MATCH (i)-[r]-(lugar)
+#   MATCH (lugar)-[r]-(i)-[:OCURRED_DURING]->(p:Period)
 #   WHERE type(r) IN $relacionesLugar AND any(e IN labels(i) WHERE e IN $tiposCoincidencia)
-#     AND r.date =~ '\\d{4}-\\d{2}-\\d{2}'
-#   WITH labels(i) AS etiquetas, lugar, r.date AS fecha, collect(elementId(i)) AS registros
+#     AND p.startDate =~ '\\d{4}-\\d{2}-\\d{2}.*'
+#   WITH labels(i) AS etiquetas, lugar, left(p.startDate, 10) AS fecha, collect(elementId(i)) AS registros
 #   WHERE size(registros) > 1
 #   RETURN etiquetas, fecha, registros          // se comprueba además que el tipo más específico es el mismo
 #
@@ -65,23 +66,41 @@ class ProyectorRelaciones:
          etiqueta más específica del intermediario.
       2. DIRECTA: una relación (no ignorada) entre dos entidades se toma tal
          cual. Tipo = el tipo de la relación.
-      3. LÍMITES: no se aplica a los tiposSinRelacion (nacimiento, muerte,
-         residencia: van al detalle). Un intermediario con más de
+      3. LÍMITES: no se aplica a los tiposSinRelacion (nacimiento y muerte:
+         van al detalle). Un intermediario con más de
          maxParticipantesIntermediario entidades da relaciones con
          dibujable = False: el navegador no las dibuja, pero cuentan como
          evidencia para la relevancia (coincidir en una exposición grande
          dice algo, aunque poco). Con más de maxParticipantesEvidencia se
-         ignora del todo.
+         ignoran solo sus parejas de COINCIDENCIA (las de un evento de
+         tiposCoincidencia en las que ninguno de los dos es el lugar): una
+         coincidencia entre cientos de personas no dice nada. Lo declarado se
+         mantiene: que una obra se expusiera en un museo, o que el museo
+         acogiera la exposición, no depende de cuánta gente hubiera.
       4. DATOS: roles (propiedad "role" de la relación que une cada entidad
-         al intermediario), nombre del intermediario, periodo, lugar y fecha.
+         al intermediario o, si no la tiene, "rol", como en INFLUENCED), nombre
+         del intermediario, periodo (Period: startDate y endDate), lugar y
+         fecha exacta (el startDate del periodo, si tiene día).
+      6. CREDIBILIDAD (E8, ver NormalizadorCredibilidad): en el diseño de
+         REFRACTS es la fiabilidad (reliability) de las fuentes
+         (ExternalSource) del intermediario, la mayor si tiene varias. Las
+         fuentes de las ENTIDADES no cuentan: dicen de dónde sale la ficha,
+         no la relación. Por si el diseño cambia, también se lee en el propio
+         intermediario (o en la relación directa), que manda sobre las
+         fuentes, y en cada participación (la relación que une cada extremo
+         al intermediario). Al juntar registros
+         repetidos (regla 5) se queda la MAYOR (si alguno no la tiene, ninguna:
+         el navegador usará la de por defecto, que es 1), porque los dos
+         registros pueden venir de la misma fuente.
       5. EVENTOS REPETIDOS (deduplicarEventos): el mismo acto puede estar
          registrado varias veces, porque los eventos vienen de fuentes
          distintas (una anécdota y un vídeo), y sus coincidencias contarían
          doble. Crandall y otros (2010) cuentan las coincidencias en lugares y
          momentos DISTINTOS precisamente para no contar dos veces la misma.
          Dos intermediarios cuyo tipo exacto está en tiposCoincidencia, con el
-         mismo lugar (relacionesLugar) y la misma fecha exacta, CON DÍA, se
-         juntan en uno con todos los participantes de los dos. Sin lugar o
+         mismo lugar (relacionesLugar) y la misma fecha exacta, CON DÍA (el
+         startDate de su periodo), se juntan en uno con todos los
+         participantes de los dos. Sin lugar o
          sin día no se juntan: con solo el año, dos exposiciones distintas
          de la misma galería se confundirían. No se modifica nada en la BD:
          solo se juntan al derivar.
@@ -95,8 +114,14 @@ class ProyectorRelaciones:
         "participantes": número de entidades del intermediario (2 en una
         relación directa), "participantesPorClase": {"PERSONA": 3, ...},
         "via": {idA: tipo de la relación de la BD que la une al intermediario,
-        en bruto ("PARTICIPATES_IN", "OCURRED_AT"...), idB: ...} ({} en una
+        en bruto ("PARTICIPATES_IN", "HOSTED_BY"...), idB: ...} ({} en una
         directa), "dibujable": True o False,
+        "credibilidad": número entre 0 y 1 o None, "credibilidadOrigen":
+        "dato", "fuente" o None, "credibilidadParticipacion": {idA: número o
+        None, idB: ...}, "credibilidadPropiedad": la propiedad leída o None,
+        "credibilidadNoValida": el valor en bruto si no se entendió (solo si
+        lo hay), "falsoSimulado": True (solo en los datos simulados grandes y
+        solo en los registros falsos inventados a propósito),
         "idsIntermediarios": [...] solo si se han juntado varios registros }
     con la pareja ordenada por id (idA < idB), salvo en las directas, que
     conservan el sentido de la flecha (origen → destino): en «A STUDENT_OF B»,
@@ -107,10 +132,14 @@ class ProyectorRelaciones:
     lo harán consultas Cypher (ver la consulta de referencia de arriba).
     """
 
-    # Propiedades de las relaciones de Neo4j que se leen (son nombres de
-    # PROPIEDADES del diseño, no de etiquetas ni de tipos de relación).
-    PROPIEDAD_ROL = "role"
-    PROPIEDAD_FECHA = "date"
+    # Propiedades del diseño que se leen (son nombres de PROPIEDADES, no de
+    # etiquetas ni de tipos de relación). El rol está en "role" salvo en
+    # INFLUENCED, que usa "rol". El periodo es un nodo Period con startDate y
+    # endDate; la fecha exacta de un evento es su startDate si tiene día.
+    PROPIEDADES_ROL = ["role", "rol"]
+    PROPIEDAD_INICIO = "startDate"
+    # Solo en los datos simulados grandes: un registro falso inventado a propósito.
+    PROPIEDAD_FALSO = "falsoSimulado"
     # Una fecha exacta, con día.
     FECHA_CON_DIA = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -130,6 +159,10 @@ class ProyectorRelaciones:
         self.__idioma = configuracion.get_idioma()
         self.__tipos_coincidencia = configuracion.get_tipos_coincidencia()
         self.__relaciones_lugar = configuracion.get_relaciones_lugar()
+        self.__credibilidad = NormalizadorCredibilidad(configuracion.get_credibilidad())
+        self.__credibilidad_de_fuentes = configuracion.get_credibilidad_de_fuentes()
+        # falsoSimulado solo se envía con los datos simulados grandes.
+        self.__enviar_falsos = configuracion.get_origen_datos() == Configuracion.ORIGEN_SIMULADA_GRANDE
         # id de un registro repetido → id del registro con el que se junta, y
         # id de ese registro → todos los que se juntan en él.
         self.__principal: dict[str, str] = {}
@@ -143,7 +176,7 @@ class ProyectorRelaciones:
     def relaciones_de(self, id_entidad: str) -> list[dict[str, Any]]:
         """Todas las relaciones derivadas en las que participa la entidad (sin
         repetir, aunque la entidad esté unida dos veces al mismo
-        intermediario, por ejemplo con PRODUCED y CREATE).
+        intermediario por dos relaciones distintas).
         """
         resultado: list[dict[str, Any]] = []
         ids_vistos: set[str] = set()
@@ -174,16 +207,15 @@ class ProyectorRelaciones:
                     numero = numero + 1
             elif self.es_intermediario_con_relaciones(otro["etiquetas"]):
                 id_intermediario = self.__id_principal(otro["id"])
-                participantes = len(self.__datos_de(id_intermediario)["participantes"])
-                if id_intermediario not in vistos and participantes <= self.__maximo_evidencia:
+                if id_intermediario not in vistos:
                     vistos.add(id_intermediario)
-                    numero = numero + participantes - 1
+                    numero = numero + len(self.__parejas_de(self.__datos_de(id_intermediario), id_entidad))
         return numero
 
     def intermediarios_ignorados(self) -> dict[str, int]:
-        """Cuántos intermediarios de cada tipo se ignoran por tener más de
-        maxParticipantesEvidencia entidades (para el laboratorio: no llegan
-        nunca al navegador).
+        """Cuántos intermediarios de cada tipo tienen más de
+        maxParticipantesEvidencia entidades (para el laboratorio): de ellos
+        solo llegan al navegador las parejas declaradas (regla 3).
         """
         ignorados: dict[str, int] = {}
         for id_nodo in self.__nodos:
@@ -243,9 +275,18 @@ class ProyectorRelaciones:
         """El rol con que la entidad participa en el intermediario, si lo tiene."""
         for enlace in self.__enlaces_utiles(id_intermediario):
             if enlace["otro"] == id_entidad:
-                rol = enlace["relacion"]["propiedades"].get(ProyectorRelaciones.PROPIEDAD_ROL)
-                if isinstance(rol, str) and rol != "":
+                rol = ProyectorRelaciones.rol_de(enlace["relacion"]["propiedades"])
+                if rol is not None:
                     return rol
+        return None
+
+    @staticmethod
+    def rol_de(propiedades: dict[str, Any]) -> str | None:
+        """El rol de unas propiedades: "role" o, si no está, "rol"."""
+        for clave in ProyectorRelaciones.PROPIEDADES_ROL:
+            rol = propiedades.get(clave)
+            if isinstance(rol, str) and rol != "":
+                return rol
         return None
 
     def auxiliar(self, id_nodo: str, papel: str) -> dict[str, Any] | None:
@@ -270,11 +311,15 @@ class ProyectorRelaciones:
         return None
 
     def fecha(self, id_nodo: str) -> str | None:
-        """La fecha ("date") de alguna relación del nodo, si la tiene."""
-        for enlace in self.__adyacencia.get(id_nodo, []):
-            fecha = enlace["relacion"]["propiedades"].get(ProyectorRelaciones.PROPIEDAD_FECHA)
-            if isinstance(fecha, str) and fecha != "":
-                return fecha
+        """La fecha exacta del nodo: el startDate de su periodo, si tiene día
+        (AAAA-MM-DD). Con solo el año, None: el año ya está en el periodo.
+        """
+        nodo_periodo = self.auxiliar(id_nodo, "periodo")
+        if nodo_periodo is None:
+            return None
+        inicio = nodo_periodo["propiedades"].get(ProyectorRelaciones.PROPIEDAD_INICIO)
+        if isinstance(inicio, str) and ProyectorRelaciones.FECHA_CON_DIA.match(inicio) is not None:
+            return inicio[0:10]
         return None
 
     def nombre_en_idioma(self, propiedades: dict[str, Any]) -> str:
@@ -303,30 +348,65 @@ class ProyectorRelaciones:
         """
         datos = self.__datos_de(id_intermediario)
         participantes = datos["participantes"]
-        if len(participantes) < 2 or len(participantes) > self.__maximo_evidencia:
-            return []
         dibujable = len(participantes) <= self.__maximo_dibujable
         relaciones: list[dict[str, Any]] = []
-        for id_otra in participantes:
-            if id_otra != id_entidad:
-                roles: dict[str, str] = {}
-                via: dict[str, str] = {}
-                for id_extremo in [id_entidad, id_otra]:
-                    via[id_extremo] = participantes[id_extremo]["via"]
-                    if participantes[id_extremo]["rol"] is not None:
-                        roles[id_extremo] = participantes[id_extremo]["rol"]
-                relacion = self.__crear(id_intermediario, id_entidad, id_otra, datos["tipo"], roles, via)
-                relacion["nombre"] = datos["nombre"]
-                relacion["periodo"] = datos["periodo"]
-                relacion["lugar"] = datos["lugar"]
-                relacion["fecha"] = datos["fecha"]
-                relacion["participantes"] = len(participantes)
-                relacion["participantesPorClase"] = datos["porClase"]
-                relacion["dibujable"] = dibujable
-                if len(datos["registros"]) > 1:
-                    relacion["idsIntermediarios"] = datos["registros"]
-                relaciones.append(relacion)
+        for id_otra in self.__parejas_de(datos, id_entidad):
+            roles: dict[str, str] = {}
+            via: dict[str, str] = {}
+            participacion: dict[str, float | None] = {}
+            for id_extremo in [id_entidad, id_otra]:
+                via[id_extremo] = participantes[id_extremo]["via"]
+                participacion[id_extremo] = participantes[id_extremo]["credibilidad"]
+                if participantes[id_extremo]["rol"] is not None:
+                    roles[id_extremo] = participantes[id_extremo]["rol"]
+            relacion = self.__crear(id_intermediario, id_entidad, id_otra, datos["tipo"], roles, via)
+            relacion["nombre"] = datos["nombre"]
+            relacion["periodo"] = datos["periodo"]
+            relacion["lugar"] = datos["lugar"]
+            relacion["fecha"] = datos["fecha"]
+            relacion["participantes"] = len(participantes)
+            relacion["participantesPorClase"] = datos["porClase"]
+            relacion["dibujable"] = dibujable
+            relacion["credibilidadParticipacion"] = participacion
+            self.__poner_credibilidad(relacion, datos["credibilidad"], datos["falso"])
+            if len(datos["registros"]) > 1:
+                relacion["idsIntermediarios"] = datos["registros"]
+            relaciones.append(relacion)
         return relaciones
+
+    def __parejas_de(self, datos: dict[str, Any], id_entidad: str) -> list[str]:
+        """(Privado) Con quién forma pareja la entidad en este intermediario
+        (regla 3): con todos los demás participantes, salvo que haya más de
+        maxParticipantesEvidencia. Entonces solo quedan las parejas que no son
+        coincidencias: en un evento de tiposCoincidencia, las que incluyen el
+        lugar (relacionesLugar); en cualquier otro intermediario, todas (son
+        declaradas).
+        """
+        participantes = datos["participantes"]
+        otras: list[str] = []
+        if len(participantes) < 2 or id_entidad not in participantes:
+            return otras
+        if len(participantes) <= self.__maximo_evidencia or datos["tipo"] not in self.__tipos_coincidencia:
+            for id_otra in participantes:
+                if id_otra != id_entidad:
+                    otras.append(id_otra)
+            return otras
+        es_lugar = participantes[id_entidad]["via"] in self.__relaciones_lugar
+        for id_otra in participantes:
+            otra_es_lugar = participantes[id_otra]["via"] in self.__relaciones_lugar
+            if id_otra != id_entidad and (es_lugar or otra_es_lugar):
+                otras.append(id_otra)
+        return otras
+
+    def __poner_credibilidad(self, relacion: dict[str, Any], credibilidad: dict[str, Any], falso: bool) -> None:
+        """(Privado) Los campos de credibilidad de una relación derivada."""
+        relacion["credibilidad"] = credibilidad["valor"]
+        relacion["credibilidadOrigen"] = credibilidad["origen"]
+        relacion["credibilidadPropiedad"] = credibilidad["propiedad"]
+        if credibilidad["noValida"] is not None:
+            relacion["credibilidadNoValida"] = credibilidad["noValida"]
+        if self.__enviar_falsos and falso:
+            relacion["falsoSimulado"] = True
 
     def __relacion_directa(self, relacion: dict[str, Any]) -> dict[str, Any]:
         """(Privado) Regla 2: la relación entre dos entidades, tal cual. El
@@ -337,8 +417,15 @@ class ProyectorRelaciones:
         derivada = self.__crear(relacion["id"], relacion["desde"], relacion["hasta"], relacion["tipo"], {}, {})
         derivada["origen"] = relacion["desde"]
         derivada["destino"] = relacion["hasta"]
-        derivada["fecha"] = relacion["propiedades"].get(ProyectorRelaciones.PROPIEDAD_FECHA)
         derivada["participantesPorClase"] = self.__contar_por_clase([relacion["desde"], relacion["hasta"]])
+        leida = self.__credibilidad.leer(relacion["propiedades"])
+        origen = None
+        if leida["valor"] is not None:
+            origen = "dato"
+        derivada["credibilidadParticipacion"] = {}
+        self.__poner_credibilidad(derivada, {"valor": leida["valor"], "origen": origen, "propiedad": leida["propiedad"],
+                                             "noValida": leida["noValida"]},
+                                  relacion["propiedades"].get(ProyectorRelaciones.PROPIEDAD_FALSO) is True)
         return derivada
 
     def __crear(self, id_intermedio: str, id_uno: str, id_otro: str, tipo: str, roles: dict[str, str],
@@ -392,20 +479,88 @@ class ProyectorRelaciones:
             "periodo": None,
             "lugar": None,
             "fecha": None,
+            "falso": False,
         }
+        # La credibilidad de cada registro (regla 6): al juntarlos, la mayor.
+        credibilidades: list[dict[str, Any]] = []
         for id_registro in registros:
+            # Credibilidad de la participación de cada entidad en ESTE registro.
+            en_el_registro: dict[str, float | None] = {}
             for enlace in self.__enlaces_utiles(id_registro):
                 otro = self.__nodos[enlace["otro"]]
                 if self.__clasificador.es_entidad(otro["etiquetas"]):
                     if otro["id"] not in participantes:
-                        participantes[otro["id"]] = {"via": enlace["relacion"]["tipo"], "rol": None}
-                    rol = enlace["relacion"]["propiedades"].get(ProyectorRelaciones.PROPIEDAD_ROL)
-                    if participantes[otro["id"]]["rol"] is None and isinstance(rol, str) and rol != "":
+                        participantes[otro["id"]] = {"via": enlace["relacion"]["tipo"], "rol": None,
+                                                     "credibilidades": []}
+                    rol = ProyectorRelaciones.rol_de(enlace["relacion"]["propiedades"])
+                    if participantes[otro["id"]]["rol"] is None and rol is not None:
                         participantes[otro["id"]]["rol"] = rol
+                    valor = self.__credibilidad.leer(enlace["relacion"]["propiedades"])["valor"]
+                    if otro["id"] not in en_el_registro or (valor is not None and en_el_registro[otro["id"]] is not None
+                                                            and valor > en_el_registro[otro["id"]]):
+                        en_el_registro[otro["id"]] = valor
+            for id_otra in en_el_registro:
+                participantes[id_otra]["credibilidades"].append(en_el_registro[id_otra])
+            credibilidades.append(self.__credibilidad_de_registro(id_registro))
+            if self.__nodos[id_registro]["propiedades"].get(ProyectorRelaciones.PROPIEDAD_FALSO) is True:
+                datos["falso"] = True
             self.__completar_datos(datos, id_registro)
+        for id_otra in participantes:
+            participantes[id_otra]["credibilidad"] = ProyectorRelaciones.__la_mayor(participantes[id_otra]["credibilidades"])
+        datos["credibilidad"] = ProyectorRelaciones.__la_mayor_de_registros(credibilidades)
         datos["porClase"] = self.__contar_por_clase(list(participantes))
         self.__datos_intermediarios[id_intermediario] = datos
         return datos
+
+    def __credibilidad_de_registro(self, id_registro: str) -> dict[str, Any]:
+        """(Privado) La credibilidad de un intermediario (regla 6): la del
+        nodo o, si no tiene y deFuentes, la mayor de sus fuentes (en la
+        relación que lo une a la fuente o en el nodo de la fuente).
+        """
+        leida = self.__credibilidad.leer(self.__nodos[id_registro]["propiedades"])
+        if leida["valor"] is not None:
+            return {"valor": leida["valor"], "origen": "dato", "propiedad": leida["propiedad"], "noValida": None}
+        mejor: dict[str, Any] = {"valor": None, "origen": None, "propiedad": leida["propiedad"],
+                                 "noValida": leida["noValida"]}
+        if not self.__credibilidad_de_fuentes:
+            return mejor
+        for enlace in self.__adyacencia.get(id_registro, []):
+            fuente = self.__nodos[enlace["otro"]]
+            if self.papel_de(fuente["etiquetas"]) == "fuente":
+                de_la_fuente = self.__credibilidad.leer(enlace["relacion"]["propiedades"])
+                if de_la_fuente["valor"] is None:
+                    de_la_fuente = self.__credibilidad.leer(fuente["propiedades"])
+                if de_la_fuente["valor"] is not None and (mejor["valor"] is None or de_la_fuente["valor"] > mejor["valor"]):
+                    mejor = {"valor": de_la_fuente["valor"], "origen": "fuente", "propiedad": de_la_fuente["propiedad"],
+                             "noValida": mejor["noValida"]}
+                elif de_la_fuente["noValida"] is not None and mejor["noValida"] is None:
+                    mejor["noValida"] = de_la_fuente["noValida"]
+        return mejor
+
+    @staticmethod
+    def __la_mayor(valores: list[float | None]) -> float | None:
+        """(Privado) La mayor credibilidad de varios registros; None si alguno no la tiene."""
+        mayor: float | None = None
+        for valor in valores:
+            if valor is None:
+                return None
+            if mayor is None or valor > mayor:
+                mayor = valor
+        return mayor
+
+    @staticmethod
+    def __la_mayor_de_registros(credibilidades: list[dict[str, Any]]) -> dict[str, Any]:
+        """(Privado) La de varios registros juntados: la mayor; si alguno no la
+        tiene, ninguna (el navegador usará la de por defecto, 1).
+        """
+        mejor = credibilidades[0]
+        for credibilidad in credibilidades:
+            if credibilidad["valor"] is None:
+                return {"valor": None, "origen": None, "propiedad": credibilidad["propiedad"],
+                        "noValida": credibilidad["noValida"]}
+            if credibilidad["valor"] > mejor["valor"]:
+                mejor = credibilidad
+        return mejor
 
     def __completar_datos(self, datos: dict[str, Any], id_registro: str) -> None:
         """(Privado) Rellena con un registro lo que aún falte."""
@@ -461,16 +616,12 @@ class ProyectorRelaciones:
         if tipo not in self.__tipos_coincidencia:
             return None
         lugares: list[str] = []
-        fecha_con_dia = ""
         for enlace in self.__adyacencia.get(id_nodo, []):
             relacion = enlace["relacion"]
             if relacion["tipo"] in self.__relaciones_lugar and enlace["otro"] not in lugares:
                 lugares.append(enlace["otro"])
-            fecha = relacion["propiedades"].get(ProyectorRelaciones.PROPIEDAD_FECHA)
-            if fecha_con_dia == "" and isinstance(fecha, str):
-                if ProyectorRelaciones.FECHA_CON_DIA.fullmatch(fecha) is not None:
-                    fecha_con_dia = fecha
-        if len(lugares) == 0 or fecha_con_dia == "":
+        fecha_con_dia = self.fecha(id_nodo)
+        if len(lugares) == 0 or fecha_con_dia is None:
             return None
         lugares.sort()
         return tipo + "|" + ",".join(lugares) + "|" + fecha_con_dia

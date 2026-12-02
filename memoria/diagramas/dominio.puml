@@ -1,0 +1,64 @@
+@startuml dominio
+' Capítulo 4. Modelo de dominio (v5), sin decisiones de implementación.
+!include estilo.iuml
+
+abstract class Entidad {
+  {field} nombre (por idioma)
+  subtipos
+}
+class Persona
+class Organizacion
+class Obra
+
+abstract class Intermediario {
+  periodo, lugar, fecha
+  credibilidad?
+}
+class "Relación entre\npersonas" as RelacionPersonas
+class Evento
+class TipoDeRelacion
+
+class Participacion {
+  rol
+  credibilidad?
+}
+class FuenteExterna {
+  {field} tipo (libro, web, API)
+  credibilidad?
+}
+class RelacionDerivada {
+  dibujable
+}
+class EvidenciaDePareja {
+  {field} fuerza (con y sin credibilidad)
+  certeza
+  declarada o coincidencia
+}
+class NodoRelevante {
+  R, C, S = R · C
+  {field} K (parte creíble)
+  origen
+}
+class Subgrafo {
+  umbral
+}
+
+Entidad <|-- Persona
+Entidad <|-- Organizacion
+Entidad <|-- Obra
+Intermediario <|-- RelacionPersonas
+Intermediario <|-- Evento
+Intermediario "*" --> "1" TipoDeRelacion
+TipoDeRelacion "*" --> "0..1" TipoDeRelacion : padre (IS_A)
+Entidad "1" -- "*" Participacion
+Participacion "*" -- "1" Intermediario
+Intermediario "*" -- "*" FuenteExterna
+RelacionDerivada "*" --> "1" Intermediario : sale de
+RelacionDerivada "*" --> "2" Entidad
+EvidenciaDePareja "1" o-- "1..*" RelacionDerivada
+EvidenciaDePareja "*" --> "2" Entidad
+NodoRelevante "*" --> "1" Entidad
+NodoRelevante "*" --> "*" NodoRelevante : padres
+Subgrafo "1" *-- "1..150" NodoRelevante
+Subgrafo "1" --> "1" Entidad : de partida
+@enduml

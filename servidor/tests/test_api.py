@@ -17,7 +17,8 @@ from servidor.datos.repositorio_simulado import RepositorioSimulado
 from servidor.tests.utilidades import cargar_configuracion, cargar_datos_ejemplo
 
 CAMPOS_RELACION = {"id", "idIntermedio", "origen", "destino", "tipo", "padres", "roles", "nombre", "periodo",
-                   "lugar", "fecha", "participantes", "participantesPorClase", "via", "dibujable"}
+                   "lugar", "fecha", "participantes", "participantesPorClase", "via", "dibujable", "credibilidad",
+                   "credibilidadOrigen", "credibilidadParticipacion", "credibilidadPropiedad"}
 
 
 @pytest.fixture

@@ -9,7 +9,12 @@ import { OrigenRelevancia } from './OrigenRelevancia.js';
  *  - certeza (C): cuánto se sabe de verdad (1 con una relación declarada;
  *    menos si solo hay coincidencias en eventos o deducciones).
  *  - relevancia (S = R × C): decide quién entra en el subgrafo, el orden y
- *    la distancia al centro. C decide además la opacidad.
+ *    la distancia al centro.
+ *
+ * Con la credibilidad de los datos (E8), R ya cuenta cada dato según lo
+ * creíble que es. Además se guarda R°, la fuerza si todo fuera cierto, y
+ * de ahí K = R / R° (credibilidad de lo que lo une): 1 si todo es creíble.
+ * C y K deciden la opacidad (getOpacidad).
  *
  * Y además:
  *  - origen: un valor de OrigenRelevancia.
@@ -28,6 +33,7 @@ export class ResultadoRelevanciaNodo {
   #entidad;
   #relevancia;
   #fuerza;
+  #fuerzaSinCredibilidad;
   #certeza;
   #origen;
   #explicacion;
@@ -37,7 +43,8 @@ export class ResultadoRelevanciaNodo {
   #transmisiones;
 
   /**
-   * @param {Object} datos - { entidad, fuerza, certeza, origen, explicacion,
+   * @param {Object} datos - { entidad, fuerza, fuerzaSinCredibilidad (si no se da, la fuerza), certeza, origen,
+   *   explicacion,
    *   padres, evidenciaPropia, transmisiones (Map, opcional) }. La
    *   relevancia es fuerza × certeza; si solo se da «relevancia» (sin fuerza
    *   ni certeza), se toma fuerza = relevancia y certeza = 1.
@@ -58,6 +65,10 @@ export class ResultadoRelevanciaNodo {
       this.#fuerza = ResultadoRelevanciaNodo.#numero(datos.relevancia);
       this.#certeza = 1;
       this.#relevancia = this.#fuerza;
+    }
+    this.#fuerzaSinCredibilidad = this.#fuerza;
+    if (typeof datos.fuerzaSinCredibilidad === "number" && !Number.isNaN(datos.fuerzaSinCredibilidad)) {
+      this.#fuerzaSinCredibilidad = datos.fuerzaSinCredibilidad;
     }
     this.#origen = datos.origen;
     this.#explicacion = [];
@@ -103,10 +114,43 @@ export class ResultadoRelevanciaNodo {
   }
 
   /**
+   * @returns {number} R°: la fuerza si todos los datos fueran ciertos.
+   */
+  getFuerzaSinCredibilidad() {
+    return this.#fuerzaSinCredibilidad;
+  }
+
+  /**
    * @returns {number} C, entre 0 y 1.
    */
   getCerteza() {
     return this.#certeza;
+  }
+
+  /**
+   * K = R / R°: la parte de la fuerza que viene de datos creíbles (1 si R° es 0
+   * o si todo es creíble). Nunca pasa de 1.
+   */
+  getCredibilidad() {
+    if (this.#fuerzaSinCredibilidad <= 1e-12) {
+      return 1;
+    }
+    const k = this.#fuerza / this.#fuerzaSinCredibilidad;
+    if (k > 1) {
+      return 1;
+    }
+    return k;
+  }
+
+  /**
+   * La opacidad del nodo: opacidadMinima + (1 − opacidadMinima) · C · K, de
+   * forma continua. Lo declarado y creíble queda opaco; lo supuesto o dudoso,
+   * más transparente.
+   *
+   * @param {number} opacidadMinima - entre 0 y 1.
+   */
+  getOpacidad(opacidadMinima) {
+    return opacidadMinima + (1 - opacidadMinima) * this.#certeza * this.getCredibilidad();
   }
 
   /**

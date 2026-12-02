@@ -25,6 +25,10 @@
     </div>
 
     <div class="laboratorio-barra">
+      <label>Servidor <select id="servidorDatos">
+        <option value="/api">puerto 8000 (/api)</option>
+        <option value="/api-8001">puerto 8001 (/api-8001)</option>
+      </select></label>
       <label>Entidades <input type="number" id="muestraN" min="1" max="1000" value="325"></label>
       <label>Semilla <input type="number" id="muestraSemilla" value="7"></label>
       <button type="button" id="botonInforme">Descargar informe</button>
@@ -33,7 +37,7 @@
     <div id="avisoMuestra" class="laboratorio-aviso" role="status" hidden></div>
 
     <div id="panel-propiedades" role="tabpanel" aria-labelledby="pestana-propiedades">
-      <p>Las propiedades P0–P16 con la primera configuración de «Comparar» (al abrir, la de <code>public/relevancia.json</code>).</p>
+      <p>Las propiedades P0–P23 con la primera configuración de «Comparar» (al abrir, la de <code>public/relevancia.json</code>).</p>
       <div class="laboratorio-barra">
         <button type="button" id="botonPropiedades">Comprobar</button>
         <button type="button" id="botonRobustez">Robustez</button>
@@ -53,7 +57,7 @@
     </div>
 
     <div id="panel-comparar" role="tabpanel" aria-labelledby="pestana-comparar" hidden>
-      <p>Cambia la segunda y compara las dos sobre la misma muestra. Si convence, descárgala y cópiala a <code>public/relevancia.json</code>.</p>
+      <p>Cambia la segunda y compara las dos sobre la misma muestra. Si convence, descárgala y cópiala a <code>public/relevancia.json</code>. Para medir con otro umbral, añade <code>"umbral": 0.25</code> a una de las dos (solo lo usa el laboratorio).</p>
       <div class="laboratorio-configuraciones">
         <label>Primera configuración <textarea id="configuracionUna" spellcheck="false" rows="18"></textarea></label>
         <label>Segunda configuración <textarea id="configuracionOtra" spellcheck="false" rows="18"></textarea></label>

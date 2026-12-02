@@ -1,0 +1,25 @@
+Semilla 7
+
+A. Sin credibilidades: 1413279 valores de S comparados entre v4 y v5, diferencia máxima 0.0e+0
+   v4: maestros 100.0 % · alumnos 100.0 % · amigos artistas 100.0 % · obra del maestro de su época 25.2 %
+      nodos dibujados (mediana) 30 · tiempo mediana 45.0 ms, máx 835 ms
+   v5: maestros 100.0 % · alumnos 100.0 % · amigos artistas 100.0 % · obra del maestro de su época 25.2 %
+      nodos dibujados (mediana) 30 · tiempo mediana 47.9 ms, máx 1898 ms
+
+B. Con credibilidades y registros falsos: 1188 mentorías, 3817 amistades y 4280 atribuciones falsas
+   v4 (no mira la credibilidad): maestros 100.0 % · alumnos 94.1 % · amigos artistas 99.0 % · obra del maestro de su época 20.0 %
+      FALSOS dentro → maestros 100.0 % (de 170) · obras de maestros falsos 21.5 % (de 6761) · amigos 99.0 % (de 1261) · atribuciones 70.8 % (de 1271)
+      de los que entran son ciertos → maestros 60.7 % (263 ciertos, 170 falsos) · amigos 33.0 % (614 ciertos, 1248 falsos)
+      nodos dibujados (mediana) 51 · tiempo mediana 52.7 ms, máx 1621 ms
+   v5: maestros 86.7 % · alumnos 85.0 % · amigos artistas 45.8 % · obra del maestro de su época 4.3 %
+      FALSOS dentro → maestros 60.0 % (de 170) · obras de maestros falsos 1.2 % (de 6761) · amigos 12.1 % (de 1261) · atribuciones 34.1 % (de 1271)
+      de los que entran son ciertos → maestros 69.1 % (228 ciertos, 102 falsos) · amigos 65.0 % (284 ciertos, 153 falsos)
+      nodos dibujados (mediana) 19 · tiempo mediana 45.1 ms, máx 639 ms
+   v5 con umbral 0.25: maestros 92.0 % · alumnos 85.5 % · amigos artistas 76.8 % · obra del maestro de su época 8.7 %
+      FALSOS dentro → maestros 80.6 % (de 170) · obras de maestros falsos 2.8 % (de 6761) · amigos 33.0 % (de 1261) · atribuciones 51.4 % (de 1271)
+      de los que entran son ciertos → maestros 63.9 % (242 ciertos, 137 falsos) · amigos 53.4 % (476 ciertos, 416 falsos)
+      nodos dibujados (mediana) 26 · tiempo mediana 50.6 ms, máx 1183 ms
+   v5 con umbral 0.2: maestros 99.6 % · alumnos 86.5 % · amigos artistas 79.2 % · obra del maestro de su época 20.0 %
+      FALSOS dentro → maestros 100.0 % (de 170) · obras de maestros falsos 6.7 % (de 6761) · amigos 37.0 % (de 1261) · atribuciones 51.4 % (de 1271)
+      de los que entran son ciertos → maestros 60.6 % (262 ciertos, 170 falsos) · amigos 51.3 % (491 ciertos, 466 falsos)
+      nodos dibujados (mediana) 36 · tiempo mediana 53.2 ms, máx 1002 ms

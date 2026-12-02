@@ -1,0 +1,41 @@
+BD simulada (semilla 11): 27681 entidades, 33699 intermediarios, 826215 parejas derivadas, 873917 pruebas; 20 intermediarios ignorados por pasar de 200 entidades (4610 ms)
+  {"Creator":2000,"Person":1500,"Organization":143,"HeritageItem":24038}
+
+=== 1. Configuración actual (V3 tal cual) ===
+Tiempo por entidad central (cálculo rápido): mediana 27.54 ms, p95 83.60 ms, máx 1263.53 ms
+Nodos directos: mediana 23, p95 173, máx 402
+Candidatos: mediana 3898, máx 9245
+Nodos con S ≥ 0,3: mediana 17, p95 173, máx 402; llenan el máximo de 150: 19 de 325; corte de los 150 en un empate: 12
+Composición de lo dibujado: Creator 19.0 % Person 2.5 % Organization 4.0 % HeritageItem 74.5 %
+Maestros dentro 97.0 % de 263 (fuera por el máximo: 8); S mediana 0.95, mínima 0.65
+Alumnos dentro 27.6 % de 941 (fuera por el máximo: 681)
+Obras propias dentro 89.3 % de 7218
+Obras del maestro de su época dentro 0.3 % de 16647; S mediana 0.17, p90 0.22
+   diagnóstico: grado del maestro mediana 1170, penalización h mediana 0.35, fuerza de la mentoría mediana 0.95
+Obras del maestro muy posteriores dentro 0.0 %; S mediana 0.05
+Obras de amigos dentro 0.0 % de 6924; S p99 0.07
+Cónyuges no artistas de amigos dentro 0.0 % de 36; S máx 0.02
+Compañeros de academia sin otro vínculo dentro 0.0 % de 167822; S máx 0.26
+Obras ajenas expuestas con las suyas dentro 0.4 % de 63873; S p99 0.24
+   ejemplo: C1218 → H23638 de C1952: S=0.33 R=0.33 C=1.00 vía H14355(HeritageItem) H14377(HeritageItem) G27(Organization) H23637(HeritageItem) H02380(HeritageItem) 
+   ejemplo: C1218 → H23637 de C1952: S=0.33 R=0.33 C=1.00 vía H14355(HeritageItem) H14377(HeritageItem) G27(Organization) H23638(HeritageItem) H02380(HeritageItem) 
+   ejemplo: C1218 → H02380 de C0222: S=0.33 R=0.33 C=1.00 vía H14355(HeritageItem) H14377(HeritageItem) G27(Organization) H23638(HeritageItem) H23637(HeritageItem) 
+Cónyuge propio: S mediana 0.32, mínima 0.30
+Personas unidas solo por coincidencias: 61320; dentro 0.4 %; S p99 0.21, máx 0.57
+Personas no creadoras como central: nodos dibujados mediana 1; sin ningún nodo 9 de 40; con menos de 3: 32
+Tiempo del cálculo original (60 centrales, caché ya caliente): mediana 408.13 ms, máx 6308.76 ms
+
+=== 2. Experimentos ===
+Config.            Maestros  Alumnos  Obra maestro época (S med.)  Obra maestro tardía  Obra amigo  Obra coexpuesta  Solo coincid.  % obras subgrafo  Personas desplazadas  
+Actual             97.0 %    27.6 %   0.3 % (0.17)                 0.0 %                0.0 %       0.4 %            0.4 %          60.0 %            901                   
+E1 hub por tipo    97.0 %    27.0 %   19.1 % (0.24)                0.0 %                0.0 %       0.6 %            0.6 %          71.4 %            1031                  
+E2 p = personas    96.6 %    27.4 %   0.3 % (0.17)                 0.0 %                0.0 %       0.8 %            1.0 %          57.1 %            934                   
+E3 cuota obras 50  100.0 %   94.8 %   0.3 % (0.17)                 0.0 %                0.0 %       0.4 %            0.4 %          58.3 %            60                    
+E1+E2+E3           100.0 %   94.3 %   18.6 % (0.24)                0.1 %                0.1 %       1.2 %            1.7 %          66.7 %            157                   
+E1+E2+E3+E4        100.0 %   94.3 %   16.4 % (0.24)                0.0 %                0.0 %       0.7 %            1.3 %          65.6 %            127                   
+E1+E2+E3+E4: obras de amigos S p99 0.22; cónyuges de amigos dentro 0.0 %; academia dentro 0.1 %; obras coexpuestas S p99 0.28; solo coincidencias S máx 0.87; obras propias dentro 60.4 %
+E1+E2+E3: obras de amigos S p99 0.25; cónyuges de amigos dentro 0.0 %; academia dentro 0.1 %; personas no creadoras sin nodos 9; solo coincidencias S máx 0.87
+
+=== 3. Monotonía con datos grandes: añadir una relación nunca baja a nadie ===
+Sin penalización por grado: 60 relaciones añadidas, 238166 valores comparados, 0 bajadas
+Con penalización por grado (la excepción prevista): 60 relaciones añadidas, 149 bajadas, la mayor de 4.65e-6

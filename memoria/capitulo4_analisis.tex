@@ -1,0 +1,236 @@
+% =====================================================================
+% Capítulo 4 - Análisis (borrador del 30/11/2026, revisado el 02/12/2026)
+% ---------------------------------------------------------------------
+% Notas para el autor (no salen en el PDF):
+%  - Revisado el 02/12/2026 con el código de la v5 de la relevancia (con
+%    credibilidad).
+%  - La numeración de los casos de uso es la de casos_de_uso.drawio
+%    (09/11): CU-01 a CU-16, más CU-17 y CU-18, nuevos. capitulo3.tex no
+%    estaba en este ordenador: los RF siguen pendientes de cuadrar (\TODO).
+%  - Diagramas en diagramas/*.puml, con el estilo de diagramas/estilo.iuml
+%    (compilar con: java -jar plantuml.jar -charset UTF-8 -tpng
+%    diagramas/*.puml).
+% =====================================================================
+
+\chapter{Análisis}
+\label{cap:analisis}
+
+\providecommand{\TODO}[1]{\textbf{[TODO: #1]}}
+\graphicspath{{figs/}{diagramas/}}
+\providecommand{\diagrama}[2][1]{%
+  \includegraphics[width=#1\textwidth,height=0.85\textheight,keepaspectratio]{#2}}
+\providecommand{\diagramaapaisado}[1]{%
+  \includegraphics[width=\linewidth,height=0.7\paperwidth,keepaspectratio]{#1}}
+
+Este capítulo describe qué debe hacer el visor desde el punto de vista del usuario y qué información maneja, sin entrar en cómo se implementa. Parte de los requisitos del capítulo~3 y los organiza en casos de uso (sección~\ref{sec:casos-uso}), en un modelo de los conceptos del dominio (sección~\ref{sec:dominio}) y en una descripción de los datos de REFRACTS (sección~\ref{sec:analisis-datos}). El diseño de todo ello se presenta en el capítulo~\ref{cap:diseno}.
+
+% =====================================================================
+\section{Casos de uso}
+\label{sec:casos-uso}
+
+\subsection{Diagrama de casos de uso}
+
+La Figura~\ref{fig:cu-general} muestra los casos de uso del visor. Hay un actor humano, el \emph{usuario}, que puede ser un investigador del proyecto o un visitante del portal, y un actor secundario, la base de datos de REFRACTS, que proporciona los datos pero no inicia ninguna interacción. No se distinguen perfiles porque el visor no tiene cuentas ni permisos: todas las funciones están disponibles para cualquiera que abra la página.
+
+\begin{figure}[htbp]
+  \centering
+  \diagrama[0.95]{cu_general}
+  \caption{Diagrama de casos de uso del visor.}
+  \label{fig:cu-general}
+\end{figure}
+
+El caso central es CU-04, «Visualizar la red de relevancia». Se llega a él al seleccionar la entidad de partida (CU-01), al navegar a otra entidad (CU-06), al volver a la anterior (CU-07), al ajustar el umbral (CU-08) y al mostrar u ocultar los nodos deducidos (CU-18): todos ellos incluyen CU-04, porque terminan dibujando una red nueva. CU-01 incluye además la búsqueda (CU-02). CU-04 incluye a su vez CU-05, «Obtener las relaciones relevantes», que es la parte que no ve el usuario: pedir las relaciones al servidor y calcular la relevancia en el navegador. CU-03, filtrar la búsqueda por tipo, extiende CU-02 solo cuando el usuario elige un tipo.
+
+Respecto a la versión de casos de uso del 09/11 hay tres cambios:
+
+\begin{itemize}
+  \item CU-05 ya no lee ni guarda una relevancia en la base de datos. La calcula el navegador a partir de las relaciones en bruto, teniendo en cuenta la credibilidad de cada dato (RF-09, RF-10, RF-42, RF-45, RF-48).
+  \item CU-04 incluye ahora la transparencia de lo deducido y de lo poco creíble, la línea discontinua de lo que no está declarado y la agrupación de las entidades relacionadas (RF-21, RF-40, RF-46), y CU-11, «Manipular la vista 3D», incluye ahora elegir la disposición, libre o por grupos.
+  \item Se añaden dos casos: CU-17, consultar de dónde le viene la relevancia a un nodo (RF-47), y CU-18, mostrar u ocultar los nodos deducidos desde la leyenda.
+\end{itemize}
+
+El laboratorio de la relevancia (RNF-33) no se ha incluido como caso de uso. Es una herramienta de desarrollo que no se enlaza desde la interfaz y que usa quien ajusta los parámetros, no el usuario del visor. Dibujarlo exigiría un segundo actor, el mantenedor, para una sola funcionalidad que no forma parte del producto. \TODO{confirmar con el tutor que queda fuera.}
+
+Los casos opcionales, CU-14 «Cambiar idioma», CU-15 «Compartir enlace a una entidad» y CU-16 «Descargar imagen de la vista», aparecen en el diagrama en un recuadro aparte, como en la versión anterior. No están implementados y no se especifican.
+
+\subsection{Tabla de casos de uso}
+
+La Tabla~\ref{tab:casos-uso} resume cada caso con los requisitos que cubre.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Casos de uso del visor.}
+\label{tab:casos-uso}
+\begin{tabular}{|l|p{0.27\textwidth}|p{0.40\textwidth}|p{0.14\textwidth}|}
+\hline
+\textbf{Id.} & \textbf{Nombre} & \textbf{Descripción} & \textbf{Requisitos} \\ \hline
+CU-01 & Seleccionar la entidad de partida & Elegir, a partir de la búsqueda, la entidad cuya red se quiere ver. & \TODO{RF} \\ \hline
+CU-02 & Buscar una entidad & Escribir parte de un nombre y elegir entre las sugerencias. & RF-01 a RF-05, RF-44 \\ \hline
+CU-03 & Filtrar la búsqueda por tipo & Limitar las sugerencias a personas, organizaciones u obras. & RF-03 \\ \hline
+CU-04 & Visualizar la red de relevancia & Ver la entidad y su entorno relevante como grafo 3D. & RF-10 a RF-12, RF-17 a RF-21, RF-40, RF-46 \\ \hline
+CU-05 & Obtener las relaciones relevantes & Pedir las relaciones al servidor y calcular la relevancia de cada nodo. & RF-08, RF-09, RF-42, RF-45, RF-48 \\ \hline
+CU-06 & Navegar a otra entidad & Pasar a la red de un nodo visible. & RF-30 \\ \hline
+CU-07 & Volver a la entidad anterior & Recuperar la red que se veía antes. & RF-31 \\ \hline
+CU-08 & Ajustar el umbral de relevancia & Mover el deslizador para ver más o menos nodos. & RF-13 \\ \hline
+CU-09 & Consultar la información de un nodo & Ver sus datos, eventos, imágenes y fuentes. & RF-29 \\ \hline
+CU-10 & Consultar la información de una relación & Ver tipo, roles, periodo, lugar, fecha y participantes. & RF-38 \\ \hline
+CU-11 & Manipular la vista 3D & Girar, acercar y desplazar la vista, y elegir la disposición libre o por grupos. & RF-40, \TODO{RF} \\ \hline
+CU-12 & Filtrar por tipo de nodo & Ocultar o mostrar un tipo de entidad desde la leyenda. & RF-32, RF-33 \\ \hline
+CU-13 & Filtrar por tipo de relación & Ocultar o mostrar un tipo de relación desde la leyenda. & RF-32, RF-33 \\ \hline
+CU-17 & Consultar de dónde le viene la relevancia & Ver la explicación al pasar el puntero o en el panel. & RF-41, RF-45, RF-47 \\ \hline
+CU-18 & Mostrar u ocultar los nodos deducidos & Quitar del grafo lo que no está declarado ni coincide. & RF-46 \\ \hline
+\end{tabular}
+\end{table}
+
+\TODO{revisar los RF de la tabla con capitulo3.tex; los de CU-01, CU-09, CU-10, CU-11, CU-12 y CU-13 son los más dudosos. En el capítulo~\ref{cap:diseno}, RF-33 se cita para la disposición, RF-38 para dibujar todas las relaciones de un par y RF-40 para que los vínculos fuertes junten a sus entidades.}
+
+\subsection{Especificación de los casos principales}
+
+Las Tablas~\ref{tab:cu01} a~\ref{tab:cu17} especifican los casos con más lógica. Los flujos alternativos se numeran con el paso del flujo normal en el que empiezan.
+
+\newcommand{\filacu}[2]{\textbf{#1} & #2 \\ \hline}
+\newenvironment{especificacioncu}[2]{%
+  \begin{table}[htbp]\centering\small\caption{#1}\label{#2}%
+  \begin{tabular}{|p{0.21\textwidth}|p{0.71\textwidth}|}\hline}%
+  {\end{tabular}\end{table}}
+
+\begin{especificacioncu}{Especificación de CU-01, «Seleccionar la entidad de partida».}{tab:cu01}
+\filacu{Actor}{Usuario.}
+\filacu{Descripción}{El usuario localiza una entidad por su nombre en cualquiera de los idiomas de la base de datos y la elige como entidad de partida.}
+\filacu{Precondiciones}{La página ha cargado el índice de nombres.}
+\filacu{Flujo normal}{1. El usuario escribe en el buscador (CU-02). 2. Tras una pausa breve, el sistema muestra hasta 8 sugerencias ordenadas por parecido, con el tipo de cada entidad. 3. El usuario elige una. 4. Se realiza CU-04 con la entidad elegida.}
+\filacu{Alternativos}{1a. Menos de 2 caracteres: no se sugiere nada. 2a. El usuario elige un tipo (CU-03): solo se sugieren entidades de ese tipo. 2b. El nombre tiene erratas o le faltan tildes: se sugieren igualmente los parecidos. 3a. El usuario pulsa Intro: se elige la sugerencia marcada o, si no hay ninguna, la primera.}
+\filacu{Errores}{2c. Ninguna entidad se parece: el sistema lo indica y no cambia la red.}
+\filacu{Postcondiciones}{Se muestra la red de la entidad elegida.}
+\filacu{Requisitos}{RF-01 a RF-05, RF-44, RNF-03.}
+\end{especificacioncu}
+
+\begin{especificacioncu}{Especificación de CU-04, «Visualizar la red de relevancia».}{tab:cu04}
+\filacu{Actor}{Usuario.}
+\filacu{Descripción}{El sistema muestra la entidad elegida, o \emph{entidad de partida}, en el centro y a su alrededor las entidades más relevantes para ella.}
+\filacu{Precondiciones}{Se ha elegido una entidad que existe.}
+\filacu{Flujo normal}{1. Se realiza CU-05. 2. El sistema elige el umbral inicial para que salgan unos 30 nodos y se queda con los que lo superan, como mucho 150 contando la entidad de partida, y de ellos como mucho 50 obras. 3. Coloca cada nodo a una distancia de la entidad de partida que depende de su relevancia, con el tamaño según su centralidad, la forma según su tipo y la transparencia según lo seguro que es y lo creíbles que son los datos que lo unen con ella. 4. Dibuja las relaciones con el color de su tipo; las que no están declaradas, con línea discontinua. 5. Muestra en el panel la información de la entidad de partida.}
+\filacu{Alternativos}{2a. Ninguna entidad supera el umbral: solo se muestra la entidad de partida. Al abrir una entidad no ocurre si tiene algún nodo, porque el umbral inicial nunca la deja sola. 2b. Hay más candidatos que el máximo: entran los de más relevancia; a igualdad, los más seguros, y después, los que tienen más relaciones.}
+\filacu{Errores}{1a. El servidor no responde: se avisa y se mantiene la red anterior. 1b. La entidad no existe: se avisa.}
+\filacu{Postcondiciones}{La red queda dibujada y el panel muestra la entidad de partida.}
+\filacu{Requisitos}{RF-10 a RF-12, RF-17 a RF-21, RF-40, RF-46, RNF-04.}
+\end{especificacioncu}
+
+\begin{especificacioncu}{Especificación de CU-05, «Obtener las relaciones relevantes».}{tab:cu05}
+\filacu{Actor}{Base de datos (secundario). Lo inicia CU-04.}
+\filacu{Descripción}{El sistema obtiene las relaciones necesarias y calcula la relevancia de cada entidad para la entidad de partida.}
+\filacu{Precondiciones}{Se conoce la entidad de partida.}
+\filacu{Flujo normal}{1. Si no las tiene, el navegador pide al servidor todas las relaciones de la entidad de partida. 2. El servidor las deriva de los intermediarios de REFRACTS, junta los eventos registrados dos veces, lee la credibilidad de cada dato y las devuelve sin relevancia. 3. El navegador calcula la evidencia de cada vecino y elige los que tienen evidencia suficiente (nodos directos). 4. Pide en una sola tanda las relaciones de los directos que no tenga. 5. Calcula la fuerza, con la credibilidad de los datos y sin ella, la certeza, la relevancia y la parte creíble de cada entidad.}
+\filacu{Alternativos}{1a y 4a. Las relaciones ya están en memoria: no se pide nada. 2a. Un dato no tiene credibilidad: cuenta como seguro. 4b. Hay más de 200 directos: la tanda se divide en peticiones de 200 identificadores. 4c. Hay más directos que el máximo configurado: se usan los de más evidencia y se avisa en la consola.}
+\filacu{Errores}{1b. Fallo de red: se propaga a CU-04.}
+\filacu{Postcondiciones}{Cada entidad candidata tiene una relevancia. Como mucho se han hecho 2 tandas de peticiones.}
+\filacu{Requisitos}{RF-08, RF-09, RF-42, RF-45, RF-48, RNF-05, RNF-11.}
+\end{especificacioncu}
+
+\begin{especificacioncu}{Especificación de CU-06, «Navegar a otra entidad».}{tab:cu06}
+\filacu{Actor}{Usuario.}
+\filacu{Descripción}{El usuario pasa a ver la red de un nodo de la red actual.}
+\filacu{Precondiciones}{Hay una red dibujada con al menos un nodo además de la entidad de partida.}
+\filacu{Flujo normal}{1. El usuario hace doble clic en un nodo, o pulsa «Explorar su red» en el panel. 2. El sistema apunta la entidad actual en el historial. 3. Se realiza CU-04 con el nodo como entidad de partida. 4. Se habilita «Volver».}
+\filacu{Alternativos}{1a. El nodo es la propia entidad de partida: no ocurre nada. 3a. La red de la entidad ya se había visto: se reutilizan sus relaciones sin pedir nada.}
+\filacu{Errores}{3b. Fallo del servidor: se avisa y se mantiene la red anterior.}
+\filacu{Postcondiciones}{Se muestra la red del nodo elegido.}
+\filacu{Requisitos}{RF-30, RF-31.}
+\end{especificacioncu}
+
+\begin{especificacioncu}{Especificación de CU-08, «Ajustar el umbral de relevancia».}{tab:cu08}
+\filacu{Actor}{Usuario.}
+\filacu{Descripción}{El usuario decide cuánto entorno ver.}
+\filacu{Precondiciones}{Hay una red dibujada.}
+\filacu{Flujo normal}{1. El usuario mueve el deslizador, entre 0,05 y 1 en pasos de 0,05. 2. Al soltarlo, el sistema vuelve a elegir los nodos que superan el nuevo umbral con las relaciones que ya tiene; las relevancias no cambian. 3. Se realiza CU-04 sin pedir datos al servidor.}
+\filacu{Alternativos}{2a. Ningún nodo supera el umbral: solo queda la entidad de partida.}
+\filacu{Errores}{Ninguno: no hay comunicación con el servidor.}
+\filacu{Postcondiciones}{La red muestra los nodos del nuevo umbral.}
+\filacu{Requisitos}{RF-13, RNF-02.}
+\end{especificacioncu}
+
+\begin{especificacioncu}{Especificación de CU-17, «Consultar de dónde le viene la relevancia a un nodo».}{tab:cu17}
+\filacu{Actor}{Usuario.}
+\filacu{Descripción}{El usuario entiende por qué un nodo aparece en la red.}
+\filacu{Precondiciones}{Hay una red dibujada.}
+\filacu{Flujo normal}{1. El usuario pasa el puntero por un nodo. 2. El sistema muestra junto al puntero el nombre y una explicación breve, por ejemplo «Creación de Joaquín Mestre (su maestro)». 3. Si el usuario selecciona el nodo, el panel muestra además la relevancia, la fuerza, la certeza en palabras («segura», «probable» o «supuesta»), el origen, el camino desde la entidad de partida y los eventos compartidos que no se dibujan.}
+\filacu{Alternativos}{2a. El nodo no tiene una relación declarada con la entidad de partida: la explicación dice que coinciden en eventos y nunca que se conocen. 2b. El puntero está sobre una relación: se muestran su tipo y sus extremos, con el rol de cada uno. 2c. Una relación declarada tiene una credibilidad menor que 1: la explicación la dice, por ejemplo «Mentoría (su maestro; credibilidad 0,30)». 3a. Los datos que unen el nodo con la entidad de partida son poco creíbles: el panel muestra además la credibilidad de lo que lo une.}
+\filacu{Errores}{Ninguno.}
+\filacu{Postcondiciones}{No cambia el estado de la red.}
+\filacu{Requisitos}{RF-41, RF-45, RF-47, RNF-32.}
+\end{especificacioncu}
+
+\subsection{Actividad de la visualización}
+
+La Figura~\ref{fig:actividad-explorar} detalla las actividades de CU-04 y CU-05 y quién realiza cada una. Muestra las dos únicas ocasiones en que se consulta al servidor y que, a partir de ahí, todo ocurre en el navegador.
+
+\begin{figure}[htbp]
+  \centering
+  \diagrama[0.85]{actividad_explorar}
+  \caption{Actividades de CU-04 y CU-05.}
+  \label{fig:actividad-explorar}
+\end{figure}
+
+% =====================================================================
+\section{Modelo de dominio}
+\label{sec:dominio}
+
+La Figura~\ref{fig:dominio} recoge los conceptos con los que trabaja el visor y cómo se relacionan, sin decisiones de implementación.
+
+\begin{figure}[htbp]
+  \centering
+  \diagrama[0.95]{dominio}
+  \caption{Modelo de dominio.}
+  \label{fig:dominio}
+\end{figure}
+
+\begin{description}
+  \item[Entidad.] Lo que el usuario busca y ve como nodo: una persona, una organización o una obra. Tiene un nombre en uno o varios idiomas y puede tener subtipos (una persona puede ser creadora y, dentro de ellas, pintora).
+  \item[Intermediario.] Un hecho que une entidades: una relación entre personas (un matrimonio, una mentoría) o un evento (una exposición, la creación de una obra). Tiene un tipo, y puede tener un periodo, un lugar, una fecha y una credibilidad.
+  \item[Participación.] La unión de una entidad con un intermediario, con su \emph{rol}: la esposa, el maestro, la autora. También puede tener una credibilidad.
+  \item[Tipo de relación.] Los tipos forman una jerarquía (\texttt{IS\_A}): un matrimonio es un parentesco, que es una relación. Un tipo nuevo hereda lo que se sabe de su padre.
+  \item[Relación derivada.] Una arista directa entre dos entidades que comparten un intermediario. Es lo que se dibuja. Un evento con muchos participantes da relaciones que cuentan para la relevancia pero no se dibujan.
+  \item[Fuente externa.] De dónde sale un dato: un libro, una web o una API. Si el intermediario no tiene credibilidad, la puede aportar su fuente.
+  \item[Evidencia de una pareja.] Todo lo que une a dos entidades, resumido en una fuerza (cuánto importaría el vínculo si fuera seguro, calculada con la credibilidad de los datos y sin ella) y una certeza (cuánto se sabe de verdad).
+  \item[Nodo relevante.] Una entidad dentro de la red de otra, con su fuerza $R$, su certeza $C$, su relevancia $S=R\cdot C$ y la parte de la fuerza que viene de datos creíbles, $K$, y, si se ha deducido, los nodos por los que llega (sus padres).
+  \item[Subgrafo.] La red que se dibuja: la entidad de partida, los nodos que superan el umbral y las relaciones entre ellos.
+\end{description}
+
+\paragraph{Lo que declara la base de datos y lo que deduce la aplicación.} La distinción es la que más afecta a cómo se presenta la información. Una relación está \emph{declarada} cuando REFRACTS registra un vínculo entre las dos entidades: un matrimonio, una mentoría, la autoría de una obra o la obra expuesta en un museo. En cambio, que dos artistas aparezcan en la misma exposición es una \emph{coincidencia}: la base de datos registra que estuvieron allí, no que se relacionaran. Y una entidad sin vínculo directo con la de partida puede entrar en la red a través de otra, por ejemplo la obra del maestro de una pintora: es un nodo \emph{deducido}. La certeza es 1 en lo declarado y menor en las coincidencias y en lo deducido. Por eso la interfaz dibuja lo no declarado con línea discontinua y más transparente, y nunca dice que dos personas se conocen si no hay una relación declarada (RNF-32). La credibilidad de los datos no cambia la certeza: es otra pregunta, que se trata a continuación.
+
+\paragraph{Credibilidad.} No todos los datos de REFRACTS son igual de fiables: una mentoría que consta en un archivo no vale lo mismo que una que solo cuenta una anécdota. La \emph{credibilidad} de un dato es la probabilidad de que sea cierto, entre 0 y 1 (RF-45). Puede estar en el intermediario, en cada participación o, si el intermediario no la tiene, en sus fuentes externas; si un evento está registrado dos veces, vale la mayor de las dos, y un dato sin credibilidad cuenta como seguro. La credibilidad rebaja la fuerza de cada prueba, y con ella la relevancia, pero no la certeza: una mentoría dudosa sigue siendo una relación declarada, aunque se crea menos. La parte de la fuerza que viene de datos creíbles, $K$, se ve en la transparencia del nodo junto con la certeza (RF-46), y la explicación dice la credibilidad de lo declarado cuando es menor que 1. Aún no se sabe cómo guardará REFRACTS la credibilidad, así que el nombre de la propiedad, la escala y el valor por defecto son configurables.
+
+% =====================================================================
+\section{Los datos de REFRACTS}
+\label{sec:analisis-datos}
+
+La base de datos de REFRACTS está en Neo4j y guarda la información como un grafo con etiquetas. La Figura~\ref{fig:refracts-modelo} la representa como un diagrama de clases: cada etiqueta es una clase, \texttt{IS\_A} es una generalización y cada tipo de relación de Neo4j es una asociación, con sus propiedades entre llaves.
+
+\begin{sidewaysfigure}
+  \centering
+  \diagramaapaisado{refracts_modelo}
+  \caption{Modelo de datos de REFRACTS. Las cajas «Entidad» e «Intermediario» no son etiquetas: agrupan lo común.}
+  \label{fig:refracts-modelo}
+\end{sidewaysfigure}
+
+Hay tres clases de nodos:
+
+\begin{itemize}
+  \item \textbf{Entidades}: \texttt{Person}, \texttt{Organization} y \texttt{HeritageItem}. Las personas tienen \texttt{name} y \texttt{lastName}; las organizaciones y las obras, el nombre en castellano, valenciano e inglés (\texttt{name\_es}, \texttt{name\_ca}, \texttt{name\_en}).
+  \item \textbf{Intermediarios}: \texttt{Relationship} y \texttt{Event}, con sus subtipos. Dos entidades nunca se unen directamente: lo hacen a través de un intermediario, con \texttt{HAS\_ROLE\_IN} o \texttt{PARTICIPATES\_IN} y la propiedad \texttt{role}. Las obras se unen a su creación con \texttt{PRODUCED} y a sus exposiciones con \texttt{IS\_EXPOSED}, y el lugar de un evento, una organización como un museo, con \texttt{OCURRED\_AT}.
+  \item \textbf{Auxiliares}: el periodo (\texttt{Period}), el lugar geográfico (\texttt{Ubication}, con su jerarquía \texttt{IS\_IN}), las imágenes y las fuentes externas. Aportan contexto, pero no se dibujan como nodos.
+\end{itemize}
+
+Los nombres se escriben como están en la base de datos, erratas incluidas (\texttt{Ubication}, \texttt{Employement}, \texttt{OCURRED\_AT}, \texttt{coworking}), porque la aplicación tiene que funcionar con ellos tal cual. La credibilidad aparece como una propiedad opcional (\texttt{credibility?}) del intermediario, de la participación y de la fuente, porque todavía no está en el diseño de REFRACTS.
+
+La Figura~\ref{fig:refracts-objetos} muestra un ejemplo pequeño, tomado del escenario de prueba de Ana Ferrer: Ana y Luis unidos por una amistad, Ana y su obra «Huerta» unidas por la creación de 1909, la exposición de «Huerta» en el Museo de la Ciudad en 1912 y una exposición colectiva de 1909 en la que coincidieron Ana y Marta. Del ejemplo se desprenden dos necesidades del análisis. La primera, que el visor tiene que convertir los intermediarios en relaciones entre entidades, porque es lo que el usuario quiere ver. La segunda, que no todas esas relaciones dicen lo mismo: la amistad es un vínculo declarado entre Ana y Luis, como lo es que «Huerta» se expusiera en el museo, mientras que la exposición colectiva solo dice que Ana y Marta coincidieron allí.
+
+\begin{figure}[htbp]
+  \centering
+  \diagrama[0.95]{refracts_objetos}
+  \caption{Ejemplo de objetos con la forma de REFRACTS (nombres inventados).}
+  \label{fig:refracts-objetos}
+\end{figure}
+
+El diseño de la base de datos desde el punto de vista de la aplicación, con la conversión a relaciones entre entidades y las consultas, está en la sección~\ref{sec:bd}.

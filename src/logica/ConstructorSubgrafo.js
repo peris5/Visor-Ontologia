@@ -177,7 +177,8 @@ export class ConstructorSubgrafo {
    * es de la central).
    */
   #elegirNodos(idCentral, umbral) {
-    const elegibles = this.#seleccionador.elegibles(this.#resultados, idCentral, this.#mostrarDeducidos);
+    const elegibles = this.#seleccionador.elegibles(this.#resultados, idCentral, this.#mostrarDeducidos,
+      this.#repositorio);
     const elegidos = [];
     for (let i = 0; i < elegibles.length && elegidos.length < this.#maxNodos - 1; i++) {
       if (elegibles[i].getRelevancia() > umbral) {

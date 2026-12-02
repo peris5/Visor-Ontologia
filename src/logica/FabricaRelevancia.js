@@ -28,7 +28,7 @@ export class FabricaRelevancia {
     const temporal = new CompatibilidadTemporal(configuracion, equivalencias);
     const tabla = new TablaTransferencia(configuracion, jerarquia, temporal, equivalencias);
     const calculador = new CalculadorEvidencia(compuesta, configuracion, tabla);
-    const penalizacion = new PenalizacionGrado(configuracion);
+    const penalizacion = new PenalizacionGrado(configuracion, equivalencias);
     const propagacion = new PropagacionDesdeDirectos(configuracion, tabla, penalizacion, calculador);
     let estrategia = null;
     if (configuracion.estrategiaNodos === "mejorCamino") {
@@ -39,7 +39,8 @@ export class FabricaRelevancia {
     return {
       equivalencias: equivalencias, compuesta: compuesta, temporal: temporal, tabla: tabla, calculador: calculador,
       penalizacion: penalizacion, propagacion: propagacion,
-      seleccionador: new SeleccionadorNodos(configuracion.cuotasPorClase), estrategia: estrategia
+      seleccionador: new SeleccionadorNodos(configuracion.cuotasPorClase, configuracion.desempateRelaciones === true),
+      estrategia: estrategia
     };
   }
 }

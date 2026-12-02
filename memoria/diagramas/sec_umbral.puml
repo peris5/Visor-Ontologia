@@ -1,25 +1,28 @@
 @startuml sec_umbral
-' Operación: cambiar el umbral.
+' Operación: cambiar el umbral (v5). Ninguna petición en ningún sentido:
+' las relaciones de la central y de sus directos ya están en la caché, y
+' ClienteServicio no recibe ningún mensaje.
 !include estilo.iuml
 actor Usuario
-participant ":ControlUmbral" as CU
+participant ":Control\nUmbral" as CU
 participant ":Controlador\nExploracion" as CTRL
 participant ":Gestor\nSubgrafos" as GES
 participant ":Cliente\nServicio" as CLI
-participant ":EscenaGrafo" as ESC
+participant ":Constructor\nSubgrafo" as CONS
+participant ":Escena\nGrafo" as ESC
 
-Usuario -> CU : suelta el deslizador
+Usuario -> CU : suelta el\ndeslizador
 CU -> CTRL : cambiarUmbral(u)
 activate CTRL
 CTRL -> GES : obtenerSubgrafo(id, u)
 activate GES
-alt u >= umbral guardado
-  note over GES, CLI : se reutiliza el vecindario
-else u < umbral guardado
-  GES -> CLI : obtenerVecindario(id, u)
-  CLI --> GES : vecindario más amplio
-end
-GES -> GES : construir subgrafo
+GES -> GES : cargar(id): todo\nen la caché
+note over CLI #E8F0FE : ninguna\npetición
+GES -> CONS : construir(id)
+activate CONS
+CONS -> CONS : S > u, cuotas,\nmáx. 150
+CONS --> GES : subgrafo
+deactivate CONS
 GES --> CTRL : subgrafo
 deactivate GES
 CTRL -> ESC : mostrarSubgrafo(subgrafo)

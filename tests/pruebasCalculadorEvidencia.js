@@ -83,7 +83,7 @@ prueba("CalculadorEvidencia: multiplexidad, 10 exposiciones de 4 suman menos con
   const cache = crearCache(relaciones);
   const conRho = evidencia(crearCalculador(configuracionV3()), cache, "a", "b");
   const configuracion = configuracionV3();
-  configuracion.rho = 1;
+  configuracion.lambda = 1;
   const sinRho = evidencia(crearCalculador(configuracion), cache, "a", "b");
   comprobar(conRho.getFuerza() < sinRho.getFuerza(), "ρ = 0,5: " + conRho.getFuerza().toFixed(3) + " < ρ = 1: " +
     sinRho.getFuerza().toFixed(3));

@@ -1,23 +1,37 @@
 % =====================================================================
-% Capítulo 5 - Diseño (versión reducida, 18/11/2026)
+% Capítulo 5 - Diseño (versión reducida con la medida de relevancia v5,
+% 02/12/2026)
 % ---------------------------------------------------------------------
 % Notas para el autor (no salen en el PDF):
 %  - El \chapter va en el documento principal:
 %      \chapter{Diseño}\label{cap:diseno}
 %      \input{capitulo5_diseno}
 %  - \TODO{...} son notas de trabajo que se quitan al cerrar el capítulo.
+%  - Integra seccion_relevancia_artistica.tex (medida v5, 26/11/2026).
+%    Sustituye a «Recorrido del vecindario», «Relevancia de las
+%    relaciones» y a la construcción «primero el mejor». Ya no hay
+%    AsignadorRelevancia, AlmacenRelevancias ni RelevanciaDesdeBD, ni
+%    propiedades de relevancia en la base de datos: el servidor solo lee.
+%  - Requisitos citados según capitulo3.tex del 30/11 (48 RF y 30 RNF).
 %  - Diagramas: los .png de diagramas/ se generan con
 %      java -jar plantuml.jar -charset UTF-8 -tpng diagramas/*.puml
-%    El estilo común (diagramas/estilo.iuml) ya fija 250 ppp, letra de
-%    14 px y el motor smetana (no hace falta Graphviz).
-%  - Los anchos de \diagrama[...] están calculados para que la letra de
-%    cada diagrama quede entre 8 y 11 pt. Si cambias un .puml, revisa
-%    el ancho.
-%  - La versión larga anterior está en _v1/capitulo5_diseno_largo.tex.
+%    El estilo común (diagramas/estilo.iuml) fija 250 ppp, letra de 14 px
+%    y el motor smetana. Los diagramas de clases, de secuencia, de la base
+%    de datos (bd_refracts) y de paquetes se regeneraron el 02/12/2026 con
+%    el código de la v5; bd_derivacion y despliegue son del 18/11.
+%  - Los anchos de \diagrama[...] están calculados para que la letra quede
+%    entre 8 y 11 pt. Si cambias un .puml, revisa el ancho.
+%  - Necesita en el preámbulo amsmath, amssymb (\checkmark), amsthm
+%    (proposicion, proof), algorithm, algpseudocode y listings.
+%  - Notación: \rho es el radio de la esfera; \varrho, el rol; \lambda, el
+%    rendimiento de las pruebas repetidas; \mathcal{C}, la certeza; C(x),
+%    la centralidad.
+%  - Entradas del .bib al final, comentadas (fruchterman1991 está en el
+%    capítulo 2). Comprueba las páginas antes de la versión final.
 % =====================================================================
 
 \providecommand{\TODO}[1]{\textbf{[TODO: #1]}}
-\graphicspath{{figuras/}{diagramas/}}
+\graphicspath{{figs/}{diagramas/}}
 \providecommand{\diagrama}[2][1]{%
   \includegraphics[width=#1\textwidth,height=0.85\textheight,keepaspectratio]{#2}}
 \providecommand{\diagramaapaisado}[1]{%
@@ -32,54 +46,39 @@ Este capítulo describe el diseño del visor al cerrar el incremento~4, en el qu
 \subsection{Reparto del cálculo entre servidor y cliente}
 \label{sec:reparto}
 
-En el incremento~1 todo se calculaba en el navegador sobre un fichero de ejemplo, lo que no es viable con la base de datos real. En el incremento~2 el servidor construía el subgrafo completo, y cada cambio de umbral repetía el cálculo en el servidor, en contra de RNF-05. Desde el incremento~3 el servidor solo entrega, en una respuesta, el \emph{vecindario} de la entidad (las entidades alcanzables por relaciones que superan el umbral) y calcula lo que exige acceso a la base de datos: las relaciones derivadas y su relevancia. El navegador construye el subgrafo, la centralidad y la disposición. El incremento~4 mantiene este reparto y solo cambia el origen de los datos, detrás de la interfaz \texttt{RepositorioDatos}.
+El reparto del trabajo ha cambiado tres veces. En el incremento~1 todo se calculaba en el navegador sobre un fichero de ejemplo, lo que no es viable con la base de datos real. En el incremento~2 el servidor construía el subgrafo completo, y cada cambio de umbral repetía el cálculo en el servidor, en contra de RNF-05. En el incremento~3 el servidor entregaba el vecindario de la entidad y, además, asignaba a cada relación una relevancia según su tipo y la guardaba en la base de datos.
 
-En lo que sigue, $n$ y $m$ son las entidades y relaciones del vecindario, y $k\le150$ y $m_k$ los nodos y relaciones del subgrafo.
+Con la medida de relevancia actual (sección~\ref{sec:alg-relevancia}), ese último cálculo también pasó al navegador, por dos motivos. Primero, la relevancia de un nodo ya no es una propiedad de cada relación por separado: depende de la entidad central y de todo lo que las une, así que no tiene sentido guardarla. Segundo, guardarla obligaba a escribir en una base de datos de la que, según RNF-11, solo se lee. El servidor queda con lo que solo puede hacer él: guardar las credenciales y consultar la base de datos. Deriva las relaciones entre entidades, junta los eventos registrados dos veces y lee la credibilidad de cada dato, y entrega las relaciones en bruto. El navegador calcula la relevancia, construye el subgrafo, la centralidad y la disposición. La Proposición~\ref{prop:localidad} garantiza que le bastan dos tandas de peticiones por entidad y que cambiar el umbral no genera ninguna. El incremento~4 mantiene este reparto y solo cambia el origen de los datos, detrás de la interfaz \texttt{RepositorioDatos}.
 
-\subsection{Recorrido del vecindario en el servidor}
-\label{sec:alg-vecindario}
+La Tabla~\ref{tab:notacion} recoge la notación de esta sección.
 
-\texttt{RepositorioDatos.obtener\_vecindario} hace un recorrido en anchura desde la entidad central que solo atraviesa relaciones cuya relevancia supera el umbral $u$ (Algoritmo~\ref{alg:vecindario}). La relevancia de cada intermediario se obtiene una sola vez por petición, de forma perezosa (sección~\ref{sec:alg-relevancia}).
-
-\begin{algorithm}[htbp]
-  \caption{Recorrido del vecindario (\texttt{obtener\_vecindario}).}
-  \label{alg:vecindario}
-  \begin{algorithmic}[1]
-    \Function{ObtenerVecindario}{$e_0$, $u$, $maxEntidades$}
-      \State $encontrados \gets \{e_0\}$; $cola \gets [e_0]$; $relaciones \gets \emptyset$
-      \While{$cola$ no vacía}
-        \State $e \gets$ sacar el primero de $cola$
-        \ForAll{$r \in$ \Call{RelacionesDe}{$e$}} \Comment{Alg.~\ref{alg:derivadas}}
-          \If{\Call{ObtenerRelevancia}{$r.idIntermedio$, $r.tipo$} $> u$}
-            \State añadir $r$ a $relaciones$; $o \gets$ el otro extremo de $r$
-            \If{$o \notin encontrados$ \textbf{y} $|encontrados| < maxEntidades$}
-              \State añadir $o$ a $encontrados$ y a $cola$
-            \EndIf
-          \EndIf
-        \EndFor
-      \EndWhile
-      \State \Return $(encontrados, relaciones)$
-    \EndFunction
-  \end{algorithmic}
-\end{algorithm}
-
-Que este vecindario baste para construir el subgrafo se debe a la propiedad siguiente.
-
-\begin{proposicion}
-\label{prop:vecindario}
-Sea la relevancia de un nodo $x$ el máximo, sobre los caminos desde $e_0$, del producto $\prod_{i} r_i$ de las relevancias $r_i\in[0,1]$ de sus relaciones. Si la relevancia de $x$ supera $u$, todas las relaciones de ese camino superan $u$.
-\end{proposicion}
-
-\begin{proof}
-Para todo $j$, $\prod_i r_i = r_j\cdot\prod_{i\neq j} r_i \le r_j$, porque el segundo factor está en $[0,1]$. Si el producto supera $u$, también lo supera cada $r_j$.
-\end{proof}
-
-En consecuencia, un vecindario pedido con umbral $u$ sirve para cualquier $u'\ge u$, lo que permite reutilizarlo en el navegador. El recorrido cuesta $O(n+m)$ en memoria; con Neo4j el coste dominante son las consultas, por lo que está previsto agrupar cada nivel del recorrido en una sola consulta con \texttt{UNWIND}. El umbral se redondea hacia abajo a dos decimales para que peticiones casi iguales compartan caché, y el tamaño se limita a \texttt{maxEntidadesVecindario}~$=2000$ (RNF-13). Se eligió la anchura frente a la profundidad porque, si hay que recortar, se pierden las entidades más lejanas y no una rama entera. \TODO{medir con la base de datos real.}
+\begin{table}[htbp]
+\centering
+\small
+\caption{Notación de la sección de algoritmos.}
+\label{tab:notacion}
+\begin{tabular}{|p{0.14\textwidth}|p{0.72\textwidth}|}
+\hline
+\textbf{Símbolo} & \textbf{Significado} \\ \hline
+$e_0$ & Entidad central \\ \hline
+$D$, $d$ & Conjunto de nodos directos de $e_0$ y su tamaño, $d=|D|$ \\ \hline
+$m_D$ & Relaciones recibidas: las de $e_0$ y las de los nodos de $D$ \\ \hline
+$k$, $m_k$ & Nodos del subgrafo ($k\le150$) y relaciones entre ellos \\ \hline
+$p_j$ & Participantes del intermediario de la prueba $j$ \\ \hline
+$w(t,\varrho)$ & Peso del tipo $t$ cuando el otro extremo tiene el rol $\varrho$ \\ \hline
+$\psi_j$, $\theta$ & Factor de reparto de la prueba $j$ y tope de una coincidencia \\ \hline
+$\kappa_j$ & Credibilidad de la prueba $j$ \\ \hline
+$F$, $F^\circ$, $\mathcal{C}$ & Fuerza (con y sin credibilidad) y certeza de una pareja \\ \hline
+$R$, $R^\circ$, $\mathcal{C}$, $S$, $K$ & Fuerza (con y sin credibilidad), certeza, relevancia y parte creíble de un nodo \\ \hline
+$\rho$ & Radio de la esfera en la que se coloca un nodo \\ \hline
+$N$, $L$ & Entradas del índice de nombres y longitud de un nombre \\ \hline
+\end{tabular}
+\end{table}
 
 \subsection{Regla genérica de relaciones derivadas}
 \label{sec:alg-derivadas}
 
-En REFRACTS dos entidades se unen siempre a través de un nodo intermediario (\texttt{Relationship}, \texttt{Event} o un subtipo). El servidor deriva de ellos aristas directas entre entidades (Algoritmo~\ref{alg:derivadas}). La clasificación de las etiquetas en entidad, auxiliar o intermediario se lee de la configuración, de modo que el código no contiene nombres de etiquetas (RNF-16, RNF-31).
+En REFRACTS dos entidades se unen siempre a través de un nodo intermediario (\texttt{Relationship}, \texttt{Event} o un subtipo). El servidor deriva de ellos aristas directas entre entidades (Algoritmo~\ref{alg:derivadas}, RF-42). La clasificación de las etiquetas en entidad, auxiliar o intermediario se lee de la configuración, de modo que el código no contiene nombres de etiquetas (RNF-16, RNF-31).
 
 \begin{algorithm}[htbp]
   \caption{Relaciones derivadas de una entidad (\texttt{relaciones\_de}).}
@@ -92,8 +91,13 @@ En REFRACTS dos entidades se unen siempre a través de un nodo intermediario (\t
           \State añadir $(e, x)$ a $R$ \Comment{relación directa}
         \ElsIf{$x$ es intermediario \textbf{y} genera relaciones}
           \State $Q \gets$ entidades unidas a $x$
-          \If{$2 \le |Q| \le$ \texttt{maxParticipantesIntermediario}}
-            \State añadir $(e, q)$ a $R$ para cada $q \in Q\setminus\{e\}$, con el tipo, roles y periodo de $x$
+          \If{$|Q| \le$ \texttt{maxParticipantesEvidencia}}
+            \State $dibujable \gets (|Q| \le \texttt{maxParticipantesIntermediario})$
+            \ForAll{$q \in Q\setminus\{e\}$}
+              \State añadir $(e, q)$ a $R$ con el tipo, roles, \texttt{via}, periodo, fecha, credibilidad y $dibujable$
+            \EndFor
+          \Else
+            \State añadir solo las parejas declaradas de $e$ (por ejemplo, con el lugar)
           \EndIf
         \EndIf
       \EndFor
@@ -102,94 +106,556 @@ En REFRACTS dos entidades se unen siempre a través de un nodo intermediario (\t
   \end{algorithmic}
 \end{algorithm}
 
-Cada relación se identifica como \texttt{idIntermedio|idA|idB}, con la pareja ordenada, para obtener la misma desde ambos extremos. Un intermediario con $p$ participantes genera $p(p-1)/2$ relaciones; para no llenar el subgrafo de aristas poco significativas se ignoran los que tienen más de 10 participantes. \texttt{Birth}, \texttt{Death} y \texttt{Live} describen a una sola persona y no generan relaciones. Escribir una consulta por cada combinación de etiquetas se descartó porque obligaría a cambiar el código con cada tipo nuevo.
+Cada relación se identifica como \texttt{idIntermedio|idA|idB}, con la pareja ordenada, para obtener la misma desde ambos extremos. Un intermediario con $p$ participantes genera $p(p-1)/2$ parejas, así que el coste es cuadrático en $p$. Por eso hay dos límites. Con más de \texttt{maxParticipantesIntermediario}~$=10$ entidades, el intermediario no genera aristas en el dibujo, pero sí aporta evidencia a la medida: compartir una exposición con cuarenta artistas dice poco de cada pareja, aunque algo dice. Esas relaciones llegan al navegador marcadas con \texttt{dibujable = false}. Con más de \texttt{maxParticipantesEvidencia}~$=200$, se omiten las parejas de coincidencia, que serían cientos de relaciones de valor casi nulo, pero se conservan las declaradas, como la de cada obra expuesta con el museo. \texttt{Birth}, \texttt{Death} y \texttt{Live} describen a una sola persona y no generan relaciones.
 
-\subsection{Relevancia de las relaciones}
+Escribir una consulta por cada combinación de etiquetas se descartó porque obligaría a cambiar el código con cada tipo nuevo.
+
+\subsection{Eventos registrados dos veces}
+\label{sec:alg-duplicados}
+
+En REFRACTS los eventos se registran desde fuentes muy distintas: catálogos, prensa, testimonios, vídeos o anécdotas. El mismo acto puede aparecer dos veces, y contarlo dos veces inflaría la evidencia entre sus participantes (RF-48). Antes de derivar las parejas, el servidor junta los intermediarios del mismo tipo de coincidencia (exposición, trabajo, boda o evento genérico) que tienen el mismo lugar (\texttt{OCURRED\_AT}) y la misma fecha con día (Algoritmo~\ref{alg:duplicados}). El resultado tiene la unión de los participantes y la mayor de las credibilidades.
+
+\begin{algorithm}[htbp]
+  \caption{Unión de eventos duplicados.}
+  \label{alg:duplicados}
+  \begin{algorithmic}[1]
+    \Function{JuntarDuplicados}{$I$} \Comment{$I$: intermediarios leídos}
+      \State $G \gets$ diccionario vacío; $J \gets \emptyset$
+      \ForAll{$i \in I$}
+        \If{tipo de $i$ $\in$ \texttt{tiposCoincidencia} \textbf{y} $i$ tiene lugar $\ell$ y fecha con día $f$}
+          \State $clave \gets (\text{tipo de } i,\ \ell,\ f)$
+          \If{$clave \in G$}
+            \State $G[clave].participantes \gets G[clave].participantes \cup i.participantes$
+            \State $G[clave].\kappa \gets \max(G[clave].\kappa,\ i.\kappa)$, también por participante
+          \Else
+            \State $G[clave] \gets i$
+          \EndIf
+        \Else
+          \State añadir $i$ a $J$
+        \EndIf
+      \EndFor
+      \State \Return $J \cup$ valores de $G$
+    \EndFunction
+  \end{algorithmic}
+\end{algorithm}
+
+Con un diccionario el coste es lineal en el número de intermediarios. Se exige la fecha con día: con solo el año, en la base de datos simulada se habrían juntado 552 eventos distintos, en 264 grupos. Se queda la mayor credibilidad porque las dos fuentes describen el mismo hecho, y basta con que una sea fiable.
+
+\subsection{Lectura de la credibilidad}
+\label{sec:alg-credibilidad}
+
+Cada dato de REFRACTS puede llevar una credibilidad $\kappa\in[0,1]$, la probabilidad de que sea cierto (RF-45). Una mentoría que consta en un archivo tendrá un valor alto, y una que solo cuenta una anécdota, bajo. Como aún no está fijado cómo se guardará, los nombres de la propiedad, la escala y el valor por defecto se leen de la configuración, y \texttt{NormalizadorCredibilidad} convierte lo que encuentra a un número en $[0,1]$ (Algoritmo~\ref{alg:credibilidad}).
+
+\begin{algorithm}[htbp]
+  \caption{Lectura y normalización de la credibilidad.}
+  \label{alg:credibilidad}
+  \begin{algorithmic}[1]
+    \Function{Normalizar}{$v$}
+      \If{$v$ es un texto con un número} \State $v \gets$ ese número \EndIf
+      \If{$v$ es un número en $[0,1]$} \State \Return $v$ \EndIf
+      \If{\texttt{escala} $=$ \texttt{auto} \textbf{y} $v$ es un número en $(1,100]$} \State \Return $v/100$ \EndIf
+      \If{$v$ es un texto en \texttt{valoresTexto}, sin distinguir mayúsculas ni tildes} \State \Return \texttt{valoresTexto}$[v]$ \EndIf
+      \State \Return \textbf{nulo} \Comment{se cuenta como no válida}
+    \EndFunction
+    \Statex
+    \Function{Credibilidad}{$x$} \Comment{$x$: nodo o relación}
+      \ForAll{nombre $n$ en \texttt{propiedades}, en orden}
+        \If{$x$ tiene la propiedad $n$} \State \Return \Call{Normalizar}{$x.n$} \EndIf
+      \EndFor
+      \State \Return \textbf{nulo}
+    \EndFunction
+    \Statex
+    \Function{CredibilidadDeIntermediario}{$i$}
+      \State $\kappa \gets$ \Call{Credibilidad}{$i$}
+      \If{$\kappa =$ \textbf{nulo} \textbf{y} \texttt{deFuentes}}
+        \State $\kappa \gets \max$ de \Call{Credibilidad}{} de cada \texttt{ExternalSource}, en la relación que la une a $i$ o en su nodo (o \textbf{nulo})
+      \EndIf
+      \State \Return $\kappa$
+    \EndFunction
+  \end{algorithmic}
+\end{algorithm}
+
+La credibilidad se busca en el intermediario (o en la relación, si es directa), en la relación que une cada participante con el intermediario y, si el intermediario no la tiene, en sus fuentes externas (\texttt{HAS\_EXTERNAL\_SOURCE}). De varias fuentes se queda la mayor, y no se combinan con la fórmula~\eqref{eq:noisy-or}, porque dos fuentes pueden copiarse una de otra y su acuerdo no sería independiente. El laboratorio de la aplicación (RNF-33) muestra qué propiedades encuentra, cuántos datos no la tienen, cuántos valores no son válidos y cómo se reparte por tipo de relación.
+
+\subsection{Carga de las relaciones}
+\label{sec:alg-carga}
+
+\paragraph{Propósito.} Entregar al navegador lo necesario para calcular la relevancia de los nodos de una entidad, sin enviar el grafo completo (RNF-05) y sin escribir en la base de datos (RNF-11). La ruta \texttt{POST /api/relaciones} devuelve las relaciones derivadas de hasta 200 entidades por petición y, para cada una, los participantes del intermediario con sus roles, cuántos hay de cada clase de entidad, la relación que une cada extremo con el intermediario (\texttt{via}), el periodo, la fecha y las credibilidades.
+
+\paragraph{Algoritmo.} \texttt{GestorSubgrafos} carga las relaciones de $e_0$ en dos tandas como mucho (Algoritmo~\ref{alg:carga}). La primera trae las relaciones de $e_0$; con ellas se calcula la evidencia de $e_0$ con cada vecino y se obtiene el conjunto $D$ de nodos directos (sección~\ref{sec:alg-relevancia}). La segunda trae, de una vez, las relaciones de los nodos de $D$.
+
+\begin{algorithm}[htbp]
+  \caption{Carga de las relaciones de una entidad (\texttt{GestorSubgrafos}).}
+  \label{alg:carga}
+  \begin{algorithmic}[1]
+    \Function{CargarRelaciones}{$e_0$}
+      \If{\texttt{RepositorioVecindario} no tiene completas las de $e_0$}
+        \State pedir \texttt{POST /api/relaciones} con $[e_0]$ y guardar la respuesta \Comment{primera tanda}
+      \EndIf
+      \ForAll{vecino $x$ de $e_0$}
+        \State $(R_0(x), \mathcal{C}_0(x)) \gets$ evidencia propia de $x$ \Comment{Alg.~\ref{alg:evidencia}}
+      \EndFor
+      \State $D \gets \{\,x : R_0(x)\,\mathcal{C}_0(x) \ge \texttt{umbralDirecto}\,\}$
+      \If{$|D| > \texttt{maxDirectos}$}
+        \State conservar los \texttt{maxDirectos} de mayor $R_0\,\mathcal{C}_0$ y avisar en la consola
+      \EndIf
+      \State $P \gets$ nodos de $D$ cuyas relaciones no están completas en la caché
+      \ForAll{trozo de 200 identificadores de $P$} \Comment{segunda tanda}
+        \State pedir \texttt{POST /api/relaciones} con el trozo y guardar la respuesta
+      \EndFor
+      \State \Return $D$
+    \EndFunction
+  \end{algorithmic}
+\end{algorithm}
+
+\begin{proposicion}
+\label{prop:localidad}
+La relevancia que asigna la medida de la sección~\ref{sec:alg-relevancia} a cualquier nodo depende solo de las relaciones de $e_0$ y de las relaciones de los nodos de $D$. No depende del umbral.
+\end{proposicion}
+
+\begin{proof}
+La evidencia de $e_0$ con cada vecino usa solo las relaciones de $e_0$, y con ella se decide qué nodos forman $D$. En las ecuaciones~\eqref{eq:fuerza-nodo} y~\eqref{eq:certeza-nodo}, todos los factores son evidencias entre $e_0$ y un nodo, o entre un nodo de $D$ y otro nodo, y el grado $\mathrm{grado}_t(y)$ de un $y\in D$ se cuenta sobre las relaciones de $y$. Ninguna de esas cantidades usa el umbral, que solo interviene después, al seleccionar el subgrafo.
+\end{proof}
+
+De aquí salen tres consecuencias. Las dos tandas bastan para calcular el resultado exacto. Cambiar el umbral, en cualquier sentido, no genera peticiones. Y volver a una entidad ya visitada tampoco, porque sus relaciones siguen en la caché.
+
+\paragraph{Complejidad y parámetros.} La primera tanda cuesta una consulta; la segunda, $\lceil d/200\rceil$. En memoria, guardar y consultar la caché es lineal en el número de relaciones recibidas. \texttt{maxDirectos}~$=1000$ acota la segunda tanda en las entidades muy conectadas, y el límite de 200 identificadores por petición evita consultas demasiado grandes (RNF-13).
+
+\paragraph{Alternativa descartada.} El recorrido en anchura del diseño anterior pedía todas las entidades alcanzables por relaciones que superaban el umbral, de modo que bajar el umbral exigía una petición nueva y el tamaño de la respuesta crecía con la profundidad del recorrido. Con la medida actual, la relevancia nunca llega más allá de dos saltos, así que basta con las relaciones de $e_0$ y de sus directos.
+
+\subsection{Medida de relevancia artística}
 \label{sec:alg-relevancia}
 
-Las relaciones de REFRACTS no tienen un valor de relevancia (RF-09). La estrategia \texttt{RelevanciaPorTipo} asigna un peso según el tipo del intermediario (Tabla~\ref{tab:pesos}); si el tipo no tiene peso, usa el de su antecesor más cercano en la jerarquía \texttt{IS\_A}, y si ninguno lo tiene, 0,5. Así, un tipo nuevo recibe el peso de su padre sin tocar la configuración. El coste es $O(h)$, con $h$ la profundidad de la jerarquía.
+\paragraph{Propósito.} La relevancia de un nodo mide cuánto ayuda esa entidad a entender la trayectoria y la obra de la entidad central $e_0$: su formación, su autoría, sus colaboraciones, las exposiciones en que participó y las instituciones en que trabajó (RF-09, RF-10, RF-45). Las relaciones personales cuentan en la medida en que tienen un lado artístico. Todo el cálculo se hace en el navegador, en \texttt{RelevanciaNodosTresCapas}.
+
+La medida del diseño anterior, el producto de las relevancias del mejor camino, no cumplía cuatro cosas que se le pedían: sumar las distintas vías que unen un nodo con $e_0$; distinguir qué se transmite según el tipo de cada tramo (la obra del maestro dice mucho de un artista, y la obra de un amigo, poco); separar lo que la base de datos afirma de lo que la aplicación supone; y tener en cuenta cuánto hay que fiarse de cada dato.
+
+\paragraph{Idea general.} El cálculo tiene tres capas:
+\begin{enumerate}
+  \item \emph{Evidencia de cada pareja.} Entre dos entidades puede haber varias pruebas (relaciones y eventos compartidos). Cada una vale según su tipo, el rol del otro extremo, el número de participantes y su credibilidad, y las de una misma pareja se combinan.
+  \item \emph{Nodos directos.} Los vecinos de $e_0$ con evidencia suficiente forman el conjunto $D$.
+  \item \emph{Propagación.} Cada nodo recibe relevancia de $e_0$ y de los nodos de $D$ con los que tiene pruebas, según lo que el tipo del primer tramo transmite al del segundo.
+\end{enumerate}
+Cada nodo $x$ termina con cuatro valores en $[0,1]$: la \emph{fuerza} $R(x)$, cuánto importa $x$ para $e_0$ teniendo en cuenta la credibilidad de los datos; la \emph{certeza} $\mathcal{C}(x)$, que vale 1 si la base de datos declara la relación con $e_0$ y menos si la supone la aplicación; la \emph{relevancia} $S(x)=R(x)\,\mathcal{C}(x)$, que decide si el nodo entra en el subgrafo y a qué distancia se dibuja; y la \emph{parte creíble} $K(x)$, que decide, con la certeza, la opacidad. La separación entre fuerza y certeza sigue la lógica subjetiva de Jøsang~\cite{josang2016}, que acompaña cada probabilidad de un grado de incertidumbre y define operadores para encadenar opiniones a lo largo de un camino y para fusionar varias fuentes.
+
+En todas las fórmulas se usa la combinación
+\begin{equation}
+  \textstyle\bigoplus(a_1,\dots,a_n) = 1-\prod_{i=1}^{n}(1-a_i), \qquad a_i\in[0,1],
+  \label{eq:noisy-or}
+\end{equation}
+conocida como \emph{noisy-OR}~\cite{pearl1988}: es la probabilidad de que ocurra al menos uno de $n$ sucesos independientes de probabilidades $a_i$. Su valor está en $[0,1]$, no decrece al aumentar cualquier $a_i$ y no decrece al añadir un término. Estas dos propiedades son las que hacen monótona la medida (Proposición~\ref{prop:monotonia}).
+
+\paragraph{Pruebas.} Entre dos entidades $a$ y $b$ puede haber varias \emph{pruebas}: relaciones declaradas y eventos compartidos. Una prueba es una \emph{coincidencia} si sale de un intermediario cuyo tipo exacto está en la lista \texttt{tiposCoincidencia} (exposición, trabajo, boda o evento genérico) y ninguno de los dos extremos es el lugar del evento, es decir, ninguno está unido al intermediario por \texttt{OCURRED\_AT}. Son coincidencias, por tanto, dos artistas de una misma exposición, pero también dos obras expuestas juntas o un artista y la obra de otro. Las demás pruebas son \emph{declaradas}: una \texttt{Relationship}, el autor y su obra, o la obra y el museo donde se expuso. Un tipo equivalente, como \texttt{STUDENT\_OF} o \texttt{Apprenticeship}, cuenta como el tipo al que equivale (aquí, la mentoría), y en una relación directa sin intermediario el rol de cada extremo sale del sentido de la flecha.
+
+La prueba $j$, de tipo $t_j$, vale
+\begin{equation}
+  r_j = w(t_j, \varrho_j)\,\psi_j ,
+  \label{eq:prueba}
+\end{equation}
+con
+\begin{equation}
+  \psi_j =
+  \begin{cases}
+    1 & \text{si es declarada y uno de los extremos es el lugar,}\\[2pt]
+    \min\bigl(\theta,\ (2/p_j)^{\beta}\bigr) & \text{si es una coincidencia,}\\[2pt]
+    (2/p_j)^{\beta} & \text{en otro caso,}
+  \end{cases}
+  \label{eq:reparto}
+\end{equation}
+donde $w(t,\varrho)$ es el peso del tipo $t$ cuando el otro extremo tiene el rol $\varrho$. Por ejemplo, la mentoría pesa 0,95 cuando el otro es el maestro y 0,60 cuando es el alumno. Por eso la evidencia es dirigida: la de $a$ hacia $b$ no tiene por qué coincidir con la de $b$ hacia $a$.
+
+El factor $\psi_j$ reparte el peso de un evento entre sus participantes, como la ponderación de Newman para la coautoría~\cite{newman2001}, con $\beta=1$. Si los dos extremos son personas, $p_j$ cuenta solo las personas del intermediario; si no, todas sus entidades. Así, las obras expuestas y el lugar no diluyen lo que une a dos artistas. Lo que une con el lugar no se reparte, porque que una obra se expusiera en un museo no depende de cuánta gente expusiera con ella. En una coincidencia, en cambio, los participantes registrados no dicen cuánta gente hubo: un evento conocido por una anécdota tendrá registradas dos o tres personas aunque asistieran cien. Por eso se usan solo como un mínimo, y la coincidencia vale como mucho $\theta=0{,}2$, y menos si los registrados demuestran que el evento fue grande. Crandall y otros~\cite{crandall2010} y Pham y otros~\cite{pham2013} observaron que coincidir en un evento concurrido dice poco de una pareja y que lo que informa es coincidir en varios eventos distintos.
+
+\paragraph{Credibilidad de cada prueba.} Si la prueba es un evento, es cierta cuando el evento ocurrió y los dos extremos participaron en él. Suponiendo esos sucesos independientes, su credibilidad $\kappa_j$ es el producto de las que tenga la base de datos para el intermediario y para la participación de cada extremo (sección~\ref{sec:alg-credibilidad}). Si no hay ninguna, $\kappa_j=\kappa_0=1$.
+
+Una prueba de credibilidad $\kappa_j$ aporta $r_j\,\kappa_j$. Es el operador de descuento de Jøsang~\cite{josang2016}, que rebaja una opinión según la confianza en la fuente de la que llega, y también el valor esperado de la prueba en una base de datos probabilística de tuplas independientes, donde cada hecho está presente con su probabilidad~\cite{suciu2011}. Es la misma lectura de los grafos de conocimiento inciertos, que asocian a cada hecho una confianza igual a la probabilidad de que sea cierto~\cite{chen2019}, y de la fiabilidad de una fuente como la probabilidad de que acierte en lo que afirma~\cite{dong2015}. En patrimonio cultural, la extensión CRMinf de CIDOC CRM modela también creencias acompañadas de un valor de verdad~\cite{crminf}.
+
+\paragraph{Evidencia de cada pareja.} Las pruebas del mismo tipo, ordenadas por $r_j\kappa_j$ de mayor a menor, rinden cada vez menos, y los tipos distintos se combinan sin descuento:
+\begin{equation}
+  F_t(a,b) = \textstyle\bigoplus_{j}\bigl((r\kappa)_{(j)}\,\lambda^{\,j-1}\bigr), \qquad F(a,b) = \textstyle\bigoplus_{t} F_t(a,b),
+  \label{eq:fuerza-pareja}
+\end{equation}
+con $\lambda=0{,}5$. Así, varios tipos de vínculo pesan más que muchas repeticiones del mismo, en la línea de lo que observó Haythornthwaite~\cite{haythornthwaite2002}: los vínculos fuertes se mantienen por varias relaciones y canales a la vez. Con $r_j$ en lugar de $r_j\kappa_j$ se obtienen $F^\circ_t$ y $F^\circ$, la fuerza que tendría la pareja si todos los datos fueran ciertos.
+
+La certeza de la pareja no depende de la credibilidad:
+\begin{equation}
+  \mathcal{C}(a,b) =
+  \begin{cases}
+    1 & \text{si hay alguna prueba declarada,}\\[2pt]
+    \bigoplus_{j}\, q\,\psi_j & \text{si solo hay coincidencias,}
+  \end{cases}
+  \label{eq:certeza-pareja}
+\end{equation}
+con $q=0{,}4$. Crandall y otros~\cite{crandall2010} mostraron que unas pocas coincidencias en lugares y momentos distintos bastan para inferir un vínculo social con alta probabilidad, y advirtieron del riesgo para la privacidad. Por eso la aplicación nunca presenta una coincidencia como una relación entre personas (RNF-32). El Algoritmo~\ref{alg:evidencia} resume el cálculo de una pareja.
+
+\begin{algorithm}[htbp]
+  \caption{Evidencia de una pareja (\texttt{CalculadorEvidencia}).}
+  \label{alg:evidencia}
+  \begin{algorithmic}[1]
+    \Function{Evidencia}{$a$, $b$}
+      \State agrupar por tipo las pruebas entre $a$ y $b$, con los tipos equivalentes ya traducidos
+      \ForAll{tipo $t$}
+        \ForAll{prueba $j$ de tipo $t$}
+          \State $r_j \gets w(t, \varrho_j)\,\psi_j$ \Comment{ecuaciones~\eqref{eq:prueba} y~\eqref{eq:reparto}}
+          \State $\kappa_j \gets$ producto de las credibilidades de la prueba, o $\kappa_0$
+        \EndFor
+        \State $F_t \gets \bigoplus_j (r\kappa)_{(j)}\,\lambda^{j-1}$, con las pruebas ordenadas por $r_j\kappa_j$ decreciente
+        \State $F^\circ_t \gets \bigoplus_j r_{(j)}\,\lambda^{j-1}$, con las pruebas ordenadas por $r_j$ decreciente
+      \EndFor
+      \State $F \gets \bigoplus_t F_t$; \quad $F^\circ \gets \bigoplus_t F^\circ_t$
+      \If{hay alguna prueba declarada}
+        \State $\mathcal{C} \gets 1$
+      \Else
+        \State $\mathcal{C} \gets \bigoplus_j q\,\psi_j$
+      \EndIf
+      \State \Return $(F, F^\circ, \mathcal{C}, \{F_t\}, \{F^\circ_t\})$
+    \EndFunction
+  \end{algorithmic}
+\end{algorithm}
+
+\paragraph{Nodos directos.} Con $\phi(x)\in[0,1]$, el factor de la clase de entidad (1 para creadores y obras, 0,8 para organizaciones y 0,6 para personas que no son creadoras), la evidencia propia de $x$ es
+\begin{equation}
+  R_0(x) = F(e_0,x)\,\phi(x), \qquad R^\circ_0(x) = F^\circ(e_0,x)\,\phi(x), \qquad \mathcal{C}_0(x) = \mathcal{C}(e_0,x),
+\end{equation}
+todas nulas si $x$ no tiene pruebas con $e_0$. El conjunto de nodos directos es $D=\{\,x : R_0(x)\,\mathcal{C}_0(x)\ge 0{,}05\,\}$.
+
+\paragraph{Propagación desde los nodos directos.} Todos los nodos distintos de $e_0$ que son vecinos de $e_0$ o de algún nodo de $D$ reciben relevancia de los nodos de $D$ con la misma fórmula, sean directos o no:
+\begin{align}
+  R(x) &= \textstyle\bigoplus\Bigl(R_0(x),\ \bigl\{\phi(y)\,\mathrm{Tr}(e_0,y \to x)\,F(y,x)\,\phi(x)\,\eta(y,t_{yx})\bigr\}_{y\in D_x}\Bigr), \label{eq:fuerza-nodo}\\
+  \mathcal{C}(x) &= \textstyle\bigoplus\Bigl(\mathcal{C}_0(x),\ \bigl\{\mathcal{C}(e_0,y)\,\mathcal{C}(y,x)\,\delta\bigr\}_{y\in D_x}\Bigr), \label{eq:certeza-nodo}
+\end{align}
+donde $D_x$ son los nodos de $D$, distintos de $x$, que tienen alguna prueba con $x$, y $\delta=0{,}7$ es el descuento de la certeza por llegar a través de otro nodo. $R^\circ(x)$ se calcula con~\eqref{eq:fuerza-nodo}, poniendo $F^\circ$, $R^\circ_0$ y $\mathrm{Tr}^\circ$ en lugar de $F$, $R_0$ y $\mathrm{Tr}$. Para un nodo directo, las ecuaciones expresan el refuerzo entre los contactos de $e_0$; para los demás, la deducción a dos saltos. Como solo transmiten los nodos de $D$, nunca se deduce a tres saltos o más. En la certeza, $\delta$ recoge el cierre triádico: Kossinets y Watts~\cite{kossinets2006} observaron que dos personas con conocidos comunes tienen muchas más probabilidades de relacionarse que dos que no los tienen.
+
+La \emph{transmisión} decide qué pasa del primer tramo ($e_0$-$y$) al segundo ($y$-$x$) según sus tipos:
+\begin{equation}
+  \mathrm{Tr}(e_0,y \to x) = \textstyle\bigoplus_{t} \bigl(F_t(e_0,y)\; T(t,\varrho_t,t_{yx})\; \tau_t\bigr),
+  \label{eq:transmision}
+\end{equation}
+donde $t$ recorre los tipos de prueba entre $e_0$ e $y$, $\varrho_t$ es el rol de $y$ en ese tipo y $t_{yx}$ es el tipo principal del segundo tramo, el de mayor $F^\circ_t(y,x)$. Se elige con $F^\circ$ para que no dependa de la credibilidad. $\mathrm{Tr}^\circ$ es la misma expresión con $F^\circ_t$. La tabla $T$ (\texttt{TablaTransferencia}) fija cuánto se transmite por cada pareja de tipos. Algunos valores: 0,8 para la obra del maestro (\texttt{Mentorship:maestro>Creation}) y para el museo que expuso una obra propia, 0,5 para los compañeros de un mismo empleo y 0,2 para la obra de un amigo. Las parejas que no están en la tabla valen 0,3, y los tipos nuevos heredan su valor por la jerarquía \texttt{IS\_A}, como los pesos (RNF-31). Este papel de los tipos del camino es el de los meta-caminos de Sun y otros~\cite{sun2011} y de la combinación de caminos tipados de Lao y Cohen~\cite{lao2010}. Esos trabajos aprenden los pesos a partir de ejemplos; aquí, a falta de ejemplos etiquetados, los fija la tabla.
 
 \begin{table}[htbp]
 \centering
 \small
-\caption{Pesos iniciales de \texttt{RelevanciaPorTipo} (\texttt{versionPesos} $=1$).}
-\label{tab:pesos}
-\begin{tabular}{|l|c|l|c|}
+\caption{Tabla de transmisión $T$: qué parte del primer tramo ($e_0$-$y$) pasa al segundo ($y$-$x$).}
+\label{tab:transmision}
+\begin{tabular}{|p{0.27\textwidth}|p{0.15\textwidth}|c|p{0.38\textwidth}|}
 \hline
-\textbf{Relación} & \textbf{Peso} & \textbf{Evento} & \textbf{Peso} \\ \hline
-\texttt{Marriage} & 0,95 & \texttt{Creation} & 0,90 \\ \hline
-\texttt{Filiation} & 0,90 & \texttt{Fund} & 0,85 \\ \hline
-\texttt{Mentorship} & 0,85 & \texttt{Work}, \texttt{Wedding} & 0,60 \\ \hline
-\texttt{Friendship} & 0,75 & \texttt{Exposition} & 0,50 \\ \hline
-\texttt{Related} & 0,70 & \texttt{Event} (otros) & 0,40 \\ \hline
-\texttt{coworking} & 0,65 & & \\ \hline
-\texttt{Employement} & 0,60 & & \\ \hline
-\texttt{Professional} & 0,55 & & \\ \hline
-\texttt{Relationship} & 0,50 & \texttt{pesoPorDefecto} & 0,50 \\ \hline
+\textbf{Primer tramo (rol de $y$)} & \textbf{Segundo tramo} & \textbf{$T$} & \textbf{Qué representa $x$} \\ \hline
+Mentoría (maestro) & Creación & 0,8 & Obra del maestro \\ \hline
+Creación & Exposición & 0,8 & Museo o galería donde se expuso una obra propia \\ \hline
+Mentoría (maestro) & Mentoría & 0,6 & Otros alumnos o maestros del maestro \\ \hline
+Colaboración & Creación & 0,6 & Obra de un colaborador \\ \hline
+Mentoría (alumno) & Creación & 0,5 & Obra de un alumno \\ \hline
+Matrimonio & Creación & 0,5 & Obra del cónyuge \\ \hline
+Empleo & Empleo & 0,5 & Compañero de un mismo empleo \\ \hline
+Exposición & Creación & 0,4 & Obra de alguien con quien se expuso \\ \hline
+Amistad & Amistad & 0,4 & Amigo de un amigo \\ \hline
+Mentoría (alumno) & Mentoría & 0,3 & Alumnos de un alumno \\ \hline
+Exposición & Exposición & 0,3 & Otra exposición de un coexpositor \\ \hline
+Amistad & Matrimonio & 0,3 & Cónyuge de un amigo \\ \hline
+Amistad & Creación & 0,2 & Obra de un amigo \\ \hline
+Cualquier otra pareja & & 0,3 & \\ \hline
 \end{tabular}
 \end{table}
 
-\TODO{validar los pesos con el tutor y, si cambian, subir \texttt{versionPesos}.}
+Si la mentoría no tiene roles, se usan los valores sin rol (0,8 hacia la creación y 0,6 hacia otra mentoría).
 
-\texttt{AsignadorRelevancia.obtener} asigna la relevancia de forma perezosa: lee el valor guardado en el intermediario y lo reutiliza si es manual o se calculó con la versión actual de los pesos; si no, lo calcula y lo guarda. Así solo se calcula la relevancia de las relaciones que algún usuario recorre, una vez por versión de los pesos, y un valor corregido a mano no se sobrescribe. Un proceso por lotes sobre toda la base de datos se descartó porque habría que repetirlo con cada cambio de pesos y escribiría en zonas que nadie consulta. Calcular la relevancia a partir de la estructura del grafo tampoco tiene en cuenta el significado del vínculo; en cualquier caso, \texttt{EstrategiaRelevancia} es una interfaz y otra medida se puede conectar sin cambiar el resto.
+El factor $\tau_t\in\{1;\,0{,}3\}$ (\texttt{CompatibilidadTemporal}) comprueba que las fechas encajan en las parejas de tipos donde importa el orden. Hay cuatro de esas parejas: la obra del maestro debe ser anterior a la mentoría o de esa época, con un margen de cinco años; y dos mentorías, dos empleos o una amistad y el matrimonio del amigo deben solaparse en el tiempo. En redes temporales, los caminos deben avanzar en el tiempo~\cite{holme2012}. $\tau_t$ es el mejor valor entre todas las pruebas de tipo $t$, y vale 1 si falta alguna fecha.
+
+Por último, un nodo muy conectado dice poco de cada uno de los suyos. Siguiendo la idea del índice de Adamic y Adar~\cite{adamic2003}, la aportación de $y$ se multiplica por
+\begin{equation}
+  \eta(y,t) = \min\left(1,\ \frac{\log(2+g_0)}{\log(2+\mathrm{grado}_t(y))}\right),
+  \label{eq:grado}
+\end{equation}
+con $g_0=10$, donde $\mathrm{grado}_t(y)$ es el número de entidades unidas a $y$ por al menos una prueba del tipo $t$ (\texttt{PenalizacionGrado}). Contar solo el tipo del segundo tramo es la normalización por meta-camino de PathSim~\cite{sun2011}: para repartir hacia las obras de un maestro importa cuántas obras tiene, y no con cuánta gente expuso. $\eta$ no penaliza hasta diez entidades y vale 0,44 con trescientas.
+
+\paragraph{Relevancia y parte creíble.} La relevancia es $S(x)=R(x)\,\mathcal{C}(x)$, y la parte creíble de la fuerza es
+\begin{equation}
+  K(x) = \frac{R(x)}{R^\circ(x)}\in[0,1], \qquad K(x)=1 \text{ si } R^\circ(x)=0 .
+  \label{eq:parte-creible}
+\end{equation}
+Si todos los datos que llevan hasta $x$ son ciertos ($\kappa=1$), $K(x)=1$. Si $x$ solo está unido a $e_0$ por una mentoría que cuenta una anécdota de credibilidad 0,3, $K(x)=0{,}3$. $K$ no interviene en la selección, que ya usa $S$; sirve para que la duda se vea (sección~\ref{sec:alg-subgrafo}).
+
+La credibilidad entra solo en la fuerza, y no en la certeza, por dos razones. Como $R$ y $\mathcal{C}$ se combinan por separado a lo largo de los caminos, ponerla en las dos la contaría dos veces: una relación aislada de credibilidad $\kappa$ valdría $\kappa^2$. Y ponerla solo en la certeza haría que una mentoría dudosa contara entera en cuanto hubiera otra relación segura entre las mismas personas, porque la certeza de la pareja pasaría a valer 1. Con la credibilidad en la fuerza, cada prueba aporta su valor esperado: una mentoría dudosa junto a una amistad segura vale $\bigoplus(0{,}50;\ 0{,}95\cdot0{,}3)=0{,}64$, entre la amistad sola (0,50) y las dos relaciones seguras (0,975).
+
+El Algoritmo~\ref{alg:relevancia} reúne las tres capas y la Tabla~\ref{tab:param-relevancia} recoge los parámetros, que se leen de \texttt{public/relevancia.json} (RNF-16).
+
+\begin{algorithm}[htbp]
+  \caption{Relevancia de los nodos (\texttt{RelevanciaNodosTresCapas.calcular}).}
+  \label{alg:relevancia}
+  \begin{algorithmic}[1]
+    \Function{Relevancias}{$e_0$}
+      \ForAll{vecino $x$ de $e_0$} \Comment{capa 1}
+        \State $(F, F^\circ, \mathcal{C}) \gets$ \Call{Evidencia}{$e_0$, $x$}
+        \State $R_0(x) \gets F\,\phi(x)$; \quad $R^\circ_0(x) \gets F^\circ\,\phi(x)$; \quad $\mathcal{C}_0(x) \gets \mathcal{C}$
+      \EndFor
+      \State $D \gets \{\, x : R_0(x)\,\mathcal{C}_0(x) \ge$ \texttt{umbralDirecto} $\}$ \Comment{capa 2}
+      \ForAll{$x$ vecino de $e_0$}
+        \State $A_R[x] \gets [R_0(x)]$; \quad $A_{R^\circ}[x] \gets [R^\circ_0(x)]$; \quad $A_C[x] \gets [\mathcal{C}_0(x)]$
+      \EndFor
+      \ForAll{$y \in D$} \Comment{capa 3}
+        \ForAll{vecino $x$ de $y$, $x \neq e_0$}
+          \State añadir $\phi(y)\,\mathrm{Tr}(e_0,y\to x)\,F(y,x)\,\phi(x)\,\eta(y,t_{yx})$ a $A_R[x]$
+          \State añadir $\phi(y)\,\mathrm{Tr}^\circ(e_0,y\to x)\,F^\circ(y,x)\,\phi(x)\,\eta(y,t_{yx})$ a $A_{R^\circ}[x]$
+          \State añadir $\mathcal{C}(e_0,y)\,\mathcal{C}(y,x)\,\delta$ a $A_C[x]$
+        \EndFor
+      \EndFor
+      \ForAll{$x$ con alguna aportación}
+        \State $R \gets \bigoplus A_R[x]$; \quad $R^\circ \gets \bigoplus A_{R^\circ}[x]$; \quad $\mathcal{C} \gets \bigoplus A_C[x]$
+        \State $S(x) \gets R\,\mathcal{C}$; \quad $K(x) \gets R/R^\circ$ (1 si $R^\circ=0$)
+      \EndFor
+      \State \Return $\{(x, S(x), R(x), \mathcal{C}(x), K(x))\}$
+    \EndFunction
+  \end{algorithmic}
+\end{algorithm}
+
+La capa 3 recorre los vecinos de cada nodo directo, en lugar de cruzar todos los candidatos con todos los directos. Los dos cálculos dan el mismo resultado (la diferencia máxima medida es de $4\cdot10^{-16}$), pero el primero tardaba una mediana de 290~ms por entidad en la base de datos simulada grande y este, unos 34~ms.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Parámetros de la medida de relevancia artística (perfil artístico).}
+\label{tab:param-relevancia}
+\begin{tabular}{|p{0.24\textwidth}|p{0.32\textwidth}|p{0.32\textwidth}|}
+\hline
+\textbf{Parámetro} & \textbf{Valor} & \textbf{Qué controla} \\ \hline
+Pesos $w(t)$ & Creación 1,00; mentoría 0,95; colaboración y fundación 0,85; exposición 0,70; empleo 0,65; relación profesional y trabajo 0,60; amistad y matrimonio 0,50; parentesco y filiación 0,45; evento 0,30; boda 0,20; tipo desconocido 0,40 & Peso artístico de cada tipo de relación \\ \hline
+Pesos por rol & Mentoría: maestro 0,95; alumno 0,60 & Asimetría entre maestro y alumno \\ \hline
+Tipos equivalentes & \texttt{STUDENT\_OF} y \texttt{Apprenticeship} $\to$ mentoría & Tipos nuevos que significan lo mismo \\ \hline
+Tabla $T$ & Tabla~\ref{tab:transmision}; por defecto 0,3 & Qué se transmite a dos saltos \\ \hline
+$\phi$ & Creador y obra 1,0; organización 0,8; persona no creadora 0,6 & Lo no artístico transmite menos \\ \hline
+$\beta$ & 1 & Reparto entre participantes \\ \hline
+$\theta$ & 0,2 & Lo máximo que vale una coincidencia \\ \hline
+$\kappa_0$ & 1 & Credibilidad de un dato que no la tiene \\ \hline
+$\lambda$ & 0,5 & Rendimiento de las pruebas repetidas \\ \hline
+$q$ & 0,4 & Certeza que aporta una coincidencia \\ \hline
+$\delta$ & 0,7 & Descuento de la certeza por transitividad \\ \hline
+$g_0$ & 10 & Grado desde el que se penaliza un nodo \\ \hline
+Margen y $\tau$ fuera de tiempo & 5 años; 0,3 & Compatibilidad temporal \\ \hline
+\texttt{umbralDirecto} & 0,05 & Evidencia mínima para ser directo \\ \hline
+\end{tabular}
+\end{table}
+
+\TODO{validar los pesos, la tabla $T$ (en particular, el valor para los coautores de una misma obra, \texttt{Creation>Creation}) y el umbral con el grupo de investigación: que ordenen las 15 entidades más relevantes de 4 o 5 artistas que conozcan y comparar con la correlación de Spearman y nDCG@10.}
+
+\paragraph{Propiedades.} Las proposiciones siguientes garantizan que la medida se comporta de forma predecible cuando cambian los datos.
+
+\begin{proposicion}
+\label{prop:monotonia}
+Supóngase que las pruebas ya existentes no cambian de participantes, que el rol de cada entidad dentro de un mismo tipo de relación no cambia y que no cambia el tipo principal $t_{yx}$ de ningún segundo tramo. Entonces, añadir una prueba entre dos entidades cualesquiera, o aumentar la credibilidad de una prueba, no hace bajar la relevancia $S$ de ningún nodo, salvo por la reducción de $\eta(y,t)$ cuando aumenta $\mathrm{grado}_t(y)$ por encima de $g_0$. En particular, $S(x)\ge R_0(x)\,\mathcal{C}_0(x)$ para todo nodo $x$.
+\end{proposicion}
+
+\begin{proof}
+Al insertar un valor en una lista ordenada de mayor a menor, o al aumentar uno de sus valores, el $j$-ésimo mayor valor no disminuye para ningún $j$. En~\eqref{eq:fuerza-pareja}, por tanto, ningún término $(r\kappa)_{(j)}\lambda^{j-1}$ baja y puede aparecer uno más, así que $F_t$ y $F$ no decrecen, por la monotonía de~\eqref{eq:noisy-or}. La certeza~\eqref{eq:certeza-pareja} no depende de $\kappa$, y con una prueba nueva gana un término o pasa a valer 1. En~\eqref{eq:transmision}, $F_t$ no decrece, $\tau_t$ es un máximo sobre un conjunto que crece y $T$ no cambia, porque no cambian ni el rol ni el tipo principal; un tipo nuevo añade un término. Con $R_0$ y $\mathcal{C}_0$ que no decrecen, el conjunto $D$ solo puede crecer, y un nodo nuevo en $D$ añade términos a~\eqref{eq:fuerza-nodo} y~\eqref{eq:certeza-nodo} de los nodos con los que tiene pruebas. Además, la fórmula con la que un nodo recibe no depende de que él mismo pertenezca a $D$. Todos los argumentos de las combinaciones $\bigoplus$ no decrecen o aumentan en número; por tanto, $R$ y $\mathcal{C}$ no decrecen, y tampoco su producto. La desigualdad final se debe a que $R_0(x)$ y $\mathcal{C}_0(x)$ son argumentos de esas combinaciones.
+\end{proof}
+
+La excepción de $\eta$ es deliberada: un museo que añade cien artistas a sus exposiciones debe transmitir menos a cada uno. Las hipótesis sobre los roles y el tipo principal son razonables: la mentoría entre dos personas no cambia de sentido, y el tipo principal solo cambia si se añade a un segundo tramo una prueba de otro tipo más fuerte que todas las que ya tenía. Por su parte, $K$ sí puede bajar al añadir un dato dudoso, y es lo que se busca: la relevancia no baja, pero la opacidad enseña que parte de ella se apoya en ese dato. Si la credibilidad de todas las pruebas es 1, $R=R^\circ$, $K=1$ y la medida coincide con la versión sin credibilidad.
+
+\begin{proposicion}
+\label{prop:techo}
+Si un nodo $x$ no tiene pruebas con $e_0$ y recibe de un solo nodo directo $y$, entonces $S(x)\le S(y)$.
+\end{proposicion}
+
+\begin{proof}
+Como $T\le1$ y $\tau_t\le1$, cada término de~\eqref{eq:transmision} es como mucho $F_t(e_0,y)$, y por la monotonía de $\bigoplus$, $\mathrm{Tr}(e_0,y\to x)\le F(e_0,y)$. Los demás factores de~\eqref{eq:fuerza-nodo} están en $[0,1]$, así que $R(x)\le\phi(y)\,F(e_0,y)=R_0(y)\le R(y)$. Del mismo modo, $\mathcal{C}(x)=\mathcal{C}_0(y)\,\mathcal{C}(y,x)\,\delta\le\mathcal{C}_0(y)\le\mathcal{C}(y)$.
+\end{proof}
+
+Por último, cada nodo recibe usando la evidencia propia de los nodos de $D$, y no su valor ya reforzado. El cálculo se hace en un solo paso, sin iterar, y no depende del orden en que se recorren los nodos: dos nodos en la misma situación reciben el mismo valor. Una relación aislada de credibilidad $\kappa$ y peso $w$ con un creador da $S=w\,\kappa$, y su duda llega a lo deducido a través de ella: la obra del maestro, con la mentoría de credibilidad $\kappa$, vale $\kappa$ veces lo que valdría con la mentoría segura.
+
+\paragraph{Ejemplo.} En el escenario de prueba, Ana Ferrer es una pintora inventada. Joaquín Mestre es su maestro y autor de la obra «Paseo». Luis Peris es amigo suyo, expuso con ella cinco veces, pintó «Retrato» y está casado con Pedro Navarro, que no es artista. Marta Soler coincidió con Ana en tres exposiciones y es amiga de Luis. Ana trabajó en el Taller Valencia, donde también trabajó Juan Ribes. Su obra «Huerta» se expuso en el Museo de la Ciudad. La Tabla~\ref{tab:ejemplo-ana} muestra el resultado sin credibilidades. Con umbral 0,3 entran seis nodos: la obra del maestro entra, y la obra del amigo y el cónyuge del amigo no. Marta se queda fuera: sus coincidencias con Ana valen como mucho el tope y no llegan a hacerla directa, y lo que recibe a través de Luis no basta. Si la mentoría solo constara en una anécdota de credibilidad 0,3, Joaquín bajaría a $S=0{,}285$ con $K=0{,}3$, y «Paseo», a $0{,}160$: los dos saldrían del subgrafo con el umbral 0,3 y, al bajar el umbral, aparecerían translúcidos.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Relevancia de los nodos en el escenario de Ana Ferrer, sin credibilidades ($K=1$).}
+\label{tab:ejemplo-ana}
+\begin{tabular}{|l|l|c|c|c|}
+\hline
+\textbf{Nodo} & \textbf{Origen} & $R$ & $\mathcal{C}$ & $S$ \\ \hline
+Huerta (obra de Ana) & declarada & 1,000 & 1,000 & 1,000 \\ \hline
+Joaquín Mestre (maestro) & declarada & 0,950 & 1,000 & 0,950 \\ \hline
+Luis Peris (amigo) & declarada & 0,624 & 1,000 & 0,624 \\ \hline
+Paseo (obra del maestro) & deducida & 0,760 & 0,700 & 0,532 \\ \hline
+Taller Valencia & declarada & 0,520 & 1,000 & 0,520 \\ \hline
+Museo de la Ciudad & deducida & 0,448 & 0,700 & 0,314 \\ \hline
+Marta Soler & deducida & 0,310 & 0,751 & 0,233 \\ \hline
+Retrato (obra del amigo) & deducida & 0,189 & 0,700 & 0,133 \\ \hline
+Juan Ribes & deducida & 0,169 & 0,700 & 0,118 \\ \hline
+Pedro Navarro & deducida & 0,130 & 0,720 & 0,093 \\ \hline
+\end{tabular}
+\end{table}
+
+\paragraph{Comprobación con escenarios.} Antes de implementar la medida se definieron propiedades, cada una con un escenario que la pone a prueba, y se compararon varios enfoques en un prototipo en JavaScript. La Tabla~\ref{tab:propiedades-relevancia} recoge las diez primeras y los cuatro enfoques iniciales. La versión \emph{inicial} ya tenía las tres capas, pero calculaba los nodos directos con un circuito y no usaba el rol, la repetición, la penalización por grado ni el tiempo. El \emph{circuito} es esa misma versión con todas esas mejoras: trata $e_0$ como una pila de 1~V, cada relación como una conductancia y cada nodo con una fuga a tierra, siguiendo la analogía eléctrica de Faloutsos y otros~\cite{faloutsos2004} y de Koren y otros~\cite{koren2006}. \emph{Solo muelles} simula las fuerzas en 3D sin la restricción radial y lee la relevancia de la distancia al centro. La medida elegida, en su versión 3, cumplía las diez.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Propiedades P1 a P10 comprobadas en el prototipo para cada enfoque.}
+\label{tab:propiedades-relevancia}
+\begin{tabular}{|p{0.40\textwidth}|c|c|c|c|}
+\hline
+\textbf{Propiedad} & \textbf{Inicial} & \textbf{Circuito} & \textbf{Muelles} & \textbf{Elegida} \\ \hline
+P1. Añadir una relación no baja a nadie & $\times$ & $\times$ & $\times$ & \checkmark \\ \hline
+P2. Ningún directo baja de su propia evidencia & $\times$ & $\times$ & $\times$ & \checkmark \\ \hline
+P3. Un nodo deducido no supera a su padre & \checkmark & \checkmark & $\times$ & \checkmark \\ \hline
+P4. Cuatro tipos de vínculo pesan más que diez exposiciones repetidas & $\times$ & \checkmark & -- & \checkmark \\ \hline
+P5. El compañero de un taller de 5 pesa más que el de una academia de 300 & $\times$ & \checkmark & $\times$ & \checkmark \\ \hline
+P6. El maestro es más relevante para la alumna que la alumna para el maestro & $\times$ & \checkmark & débil & \checkmark \\ \hline
+P7. La obra del maestro de la época de la mentoría pesa más que una 35 años posterior & $\times$ & \checkmark & $\times$ & \checkmark \\ \hline
+P8. En el ejemplo entra la obra del maestro y no el cónyuge (no artista) de un amigo & \checkmark & \checkmark & $\times$ & \checkmark \\ \hline
+P9. Dos nodos en la misma situación reciben lo mismo & \checkmark & \checkmark & $\times$ & \checkmark \\ \hline
+P10. Más evidencia nunca baja, tampoco al pasar a ser directo & \checkmark & \checkmark & -- & \checkmark \\ \hline
+\end{tabular}
+\end{table}
+
+La versión 3 se probó después con una base de datos simulada con la forma de REFRACTS: unas 25\,000 entidades, entre ellas 2\,000 creadores, 1\,500 personas, 143 organizaciones y obras, exposiciones, mentorías, talleres, amistades, matrimonios y eventos generados con distribuciones de cola larga y nombres inventados. Cumplía lo que se buscaba, pero aparecieron problemas que los escenarios pequeños no mostraban: los maestros famosos, unidos a cientos de personas por las exposiciones, apenas transmitían a sus obras; en los artistas prolíficos, las obras propias llenaban las 150 plazas; y los eventos documentados con pocos participantes parecían íntimos. De ahí salieron los cambios de la versión 4, ya incluidos en las fórmulas anteriores (la penalización por grado según el tipo, el reparto que cuenta solo personas, la cuota de obras, el tope de las coincidencias y la unión de eventos duplicados), y seis propiedades nuevas (P11 a P16). La versión 5 añade la credibilidad, el desempate por número de relaciones y los tipos equivalentes, con siete propiedades más (P17 a P23). P0 comprueba que el cálculo rápido, que recorre los vecinos de cada directo, da lo mismo que la fórmula escrita tal cual. La Tabla~\ref{tab:propiedades-versiones} resume el resultado: la versión 5 cumple las 24 propiedades, y las sigue cumpliendo con $\lambda\in\{0{,}3;\,0{,}5;\,0{,}7\}$ y $\delta\in\{0{,}4;\,0{,}5;\,0{,}7;\,0{,}9\}$. Las pruebas automáticas del cliente repiten estos escenarios. \TODO{citar aquí el capítulo de pruebas y el laboratorio.}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Propiedades P11 a P23 en las versiones 3, 4 y 5 de la medida. P0 a P10 se cumplen en las tres. Un guion indica que la propiedad no tiene sentido en esa versión.}
+\label{tab:propiedades-versiones}
+\begin{tabular}{|p{0.56\textwidth}|c|c|c|}
+\hline
+\textbf{Propiedad} & \textbf{v3} & \textbf{v4} & \textbf{v5} \\ \hline
+P11. Los coexpositores del maestro no rebajan su obra & $\times$ & \checkmark & \checkmark \\ \hline
+P12. Las obras propias no desplazan al maestro ni a los alumnos & $\times$ & \checkmark & \checkmark \\ \hline
+P13. Exponer en la misma sala no es una relación declarada & $\times$ & \checkmark & \checkmark \\ \hline
+P14. Las obras y el lugar no diluyen lo que une a dos personas & $\times$ & \checkmark & \checkmark \\ \hline
+P15. El mismo evento registrado dos veces cuenta una & $\times$ & \checkmark & \checkmark \\ \hline
+P16. Pocos participantes registrados no hacen íntimo un evento & $\times$ & \checkmark & \checkmark \\ \hline
+P17. \texttt{STUDENT\_OF} y \texttt{Apprenticeship} cuentan como la mentoría & $\times$ & $\times$ & \checkmark \\ \hline
+P18. En un empate de la cuota entran las obras con más relaciones & -- & $\times$ & \checkmark \\ \hline
+P19. Con credibilidad 1 el resultado es el de la versión 4 & -- & -- & \checkmark \\ \hline
+P20. Una relación poco creíble cuenta según su credibilidad, también en lo deducido & -- & -- & \checkmark \\ \hline
+P21. Una relación dudosa no se vuelve segura por haber otra segura & -- & -- & \checkmark \\ \hline
+P22. Subir una credibilidad o añadir un dato dudoso no baja a nadie & -- & -- & \checkmark \\ \hline
+P23. Al juntar un evento duplicado se usa la mayor credibilidad & -- & -- & \checkmark \\ \hline
+\end{tabular}
+\end{table}
+
+\paragraph{Comprobación con la base de datos simulada.} Se calculó la relevancia de 325 creadores de la base de datos simulada: los 25 más famosos y 300 al azar. Sin credibilidades, la versión 5 da exactamente lo mismo que la versión 4: se compararon 1\,413\,279 valores de $S$ con una semilla y 1\,422\,184 con otra, sin ninguna diferencia. Con la semilla 7 entran todos los maestros, todos los alumnos y todos los amigos artistas, el 25,2~\% de las obras del maestro de la época de la mentoría, ninguna obra de amigos y el 0,5~\% de las obras de otros autores expuestas junto a las del creador. Con la semilla 11 entran todos los maestros, el 93,7~\% de los alumnos, el 99,6~\% de los amigos artistas y el 18,0~\% de las obras del maestro de su época. La mediana del tiempo de cálculo en el prototipo está entre 30 y 45~ms por entidad, según la ejecución. Estas cifras y las de la Tabla~\ref{tab:simulacion-credibilidad} salen del prototipo y de su propio generador de datos. El laboratorio de la aplicación, con la base de datos simulada del servidor (semilla 7), da el mismo patrón con otros valores: sin credibilidades entran el 100~\% de los maestros y el 97,8~\% de los alumnos, y con credibilidades, de los amigos que entran, los ciertos pasan del 36,6~\% al 64,7~\%.
+
+Para probar la credibilidad se asignó a cada registro una fuente inventada (catálogo, 0,95; archivo, 0,85; prensa, 0,7; testimonio, 0,5; anécdota, 0,25) y se añadieron registros falsos de mentorías, amistades y atribuciones de obras, en la proporción que corresponde a una credibilidad bien calibrada: por cada registro cierto de una fuente de credibilidad $\kappa$, $(1-\kappa)/\kappa$ falsos. Las mentorías y atribuciones falsas se asignaron preferentemente a los artistas famosos. La Tabla~\ref{tab:simulacion-credibilidad} compara la versión 4, que no mira la credibilidad, con la versión 5. Con el mismo umbral, la versión 5 dibuja menos nodos y más fiables: de los amigos que entran, son ciertos el 64~\% en lugar del 33~\%, y las obras de maestros falsos que se cuelan bajan del 21,4~\% al 1,3~\%. A cambio, pierde parte de lo cierto que solo consta en fuentes poco creíbles, como los amigos conocidos por testimonios. Con umbral 0,2 recupera casi todo lo cierto que dibujaba la versión 4 y sigue dejando fuera muchos más datos falsos. Con la semilla 11 el patrón se repite: de los amigos que entran, los ciertos pasan del 33,0~\% al 62,3~\%, los amigos falsos que entran bajan del 97,9~\% al 15,0~\% y las obras de maestros falsos, del 13,6~\% al 0,9~\%. Las mentorías falsas de fuentes muy creíbles siguen entrando: con una credibilidad calibrada, un dato falso de un archivo no se distingue de uno cierto, salvo porque lo cierto suele tener más pruebas, que la medida suma. Las fuentes, las credibilidades y la proporción de datos falsos de esta prueba son inventadas, así que el umbral definitivo se fijará con la distribución real de la credibilidad en REFRACTS. \TODO{repetir la medición con la base de datos real cuando tenga credibilidades.}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Base de datos simulada con credibilidades y registros falsos (semilla 7, 325 creadores). Porcentaje de cada grupo que entra en el subgrafo.}
+\label{tab:simulacion-credibilidad}
+\begin{tabular}{|p{0.42\textwidth}|c|c|c|}
+\hline
+\textbf{Medida} & \textbf{\shortstack{v4\\umbral 0,3}} & \textbf{\shortstack{v5\\umbral 0,3}} & \textbf{\shortstack{v5\\umbral 0,2}} \\ \hline
+Maestros ciertos & 100 \% & 87,5 \% & 99,6 \% \\ \hline
+Alumnos ciertos & 94,1 \% & 85,2 \% & 87,3 \% \\ \hline
+Amigos artistas ciertos & 99,0 \% & 47,6 \% & 80,2 \% \\ \hline
+Obras del maestro de la época de la mentoría & 20,1 \% & 4,5 \% & 20,2 \% \\ \hline
+Maestros falsos & 100 \% & 62,4 \% & 100 \% \\ \hline
+Obras de maestros falsos & 21,4 \% & 1,3 \% & 6,7 \% \\ \hline
+Amigos falsos & 99,0 \% & 13,2 \% & 38,5 \% \\ \hline
+Atribuciones de obras falsas & 70,8 \% & 34,1 \% & 51,2 \% \\ \hline
+De los amigos que entran, ciertos & 33,0 \% & 64,0 \% & 50,6 \% \\ \hline
+Nodos dibujados (mediana) & 53 & 20 & 36 \\ \hline
+\end{tabular}
+\end{table}
+
+\paragraph{Complejidad.} Calcular las evidencias exige ordenar las pruebas de cada tipo dentro de cada pareja, lo que cuesta $O(m_D\log m_D)$ en el peor caso. La propagación recorre cada relación de un nodo de $D$ una vez y combina sus tipos: $O(m_D\,\bar{t})$, con $\bar{t}$ el número medio de tipos por pareja, que es pequeño. Calcular también $R^\circ$ duplica el trabajo, pero no cambia el orden. No hay iteraciones hasta converger.
+
+\paragraph{Alternativas descartadas.}
+\begin{itemize}
+  \item \emph{Producto del mejor camino.} Es la medida del diseño anterior, equivalente al algoritmo de Dijkstra~\cite{dijkstra1959} sobre los pesos $-\log r$. Tampoco la resolvería un modelo de muelles: el de Kamada y Kawai~\cite{kamada1989} coloca los nodos a la distancia del camino más corto, así que con longitudes $-\log r$ reproduce la misma medida. No suma vías ni distingue qué se transmite.
+  \item \emph{Circuito eléctrico.} Suma las vías, pero al conectar un nodo con otro de menor tensión le resta corriente: añadir una relación puede bajar a alguien (P1, P2). Además, la fuga comprime los valores altos.
+  \item \emph{Solo muelles.} Un muelle une a dos nodos y no puede expresar qué significa un camino de dos tramos. En el prototipo, la obra de un amigo quedó más cerca del centro que el propio amigo, y el resultado dependía de la posición inicial porque la simulación se detiene en un mínimo local. Además, la repulsión entre nodos tiende a agrupar los de grado alto, como analiza Noack~\cite{noack2007}. Las fuerzas se reservan para la disposición (sección~\ref{sec:alg-fuerzas}).
+  \item \emph{Dos fórmulas, una para los directos y otra para los deducidos.} Una versión intermedia las usaba, e incumplía P10: un nodo que ganaba evidencia y pasaba a ser directo podía bajar. La fórmula única de~\eqref{eq:fuerza-nodo} lo evita.
+  \item \emph{PageRank personalizado o índice de Katz.} Suman todos los caminos, pero tratan igual cualquier pareja de tipos. Para distinguirlas habría que aprender los pesos a partir de ejemplos, como hacen Lao y Cohen~\cite{lao2010}, y no se dispone de ellos.
+  \item \emph{Tamaño típico de cada tipo de evento, o popularidad del lugar.} Para no fiarse de los participantes registrados se probaron un valor fijo por coincidencia (0,2 y 0,4) y un factor según lo concurrido del lugar, en la línea de Pham y otros~\cite{pham2013}. Con la base de datos simulada, el valor fijo dejaba entrar el 13,5~\% (con 0,2) o el 30,3~\% (con 0,4) de las personas unidas a $e_0$ sin relación declarada, y el factor según el lugar, el 29,1~\%, además de bajar las obras del maestro de su época del 25,2~\% al 8,5~\%. El tope $\theta$ las dejaba en el 1,9~\%.
+  \item \emph{Credibilidad en la certeza, o en la fuerza y en la certeza.} En la certeza, una relación dudosa contaba entera en cuanto había otra segura entre las mismas personas (P21). En las dos, contaba dos veces.
+  \item \emph{Descartar los datos por debajo de una credibilidad mínima.} Es más sencillo, pero trata igual un dato de credibilidad 0,49 que uno de 0,01 si el corte está en 0,5, y pierde lo que varios datos dudosos dicen juntos.
+  \item \emph{Guardar la relevancia en la base de datos.} Era el diseño del incremento~3. La relevancia de un nodo depende ahora de la entidad central, y guardarla exigía escribir en la base de datos (RNF-11). Calcularla en el navegador lleva unas decenas de milisegundos.
+\end{itemize}
 
 \subsection{Construcción del subgrafo}
 \label{sec:alg-subgrafo}
 
-\texttt{ConstructorSubgrafo.construir} selecciona, como mucho, los \texttt{maxNodos}~$=150$ nodos más relevantes cuya relevancia supera el umbral (RF-10 a RF-12), siguiendo la estrategia «primero el mejor» (Algoritmo~\ref{alg:subgrafo}).
+\paragraph{Propósito.} Seleccionar el entorno relevante de $e_0$: los nodos con $S$ por encima del umbral, como mucho \texttt{maxNodos}~$=150$ y, de ellos, como mucho 50 obras, quedándose con los de mayor $S$ (RF-11, RF-12, RNF-04). Lo implementa \texttt{ConstructorSubgrafo.construir} a partir de los resultados de la estrategia de relevancia (Algoritmo~\ref{alg:subgrafo}).
 
 \begin{algorithm}[htbp]
   \caption{Construcción del subgrafo (\texttt{ConstructorSubgrafo.construir}).}
   \label{alg:subgrafo}
   \begin{algorithmic}[1]
-    \Function{Construir}{$e_0$, $u$, $maxNodos$}
-      \State $S \gets \{e_0\}$ con relevancia 1; $pendientes \gets$ \Call{Expandir}{$e_0$}
-      \While{$pendientes$ no vacía \textbf{y} $|S| < maxNodos$}
-        \State $c \gets$ sacar el candidato de mayor relevancia de $pendientes$
-        \If{$c \notin S$}
-          \State añadir $c$ a $S$ y \Call{Expandir}{$c$} a $pendientes$
+    \Function{Construir}{$e_0$, $u$, $\{(x, S, \mathcal{C}, K)\}$}
+      \State $L \gets \{\,x : S(x) > u\,\}$, sin los deducidos si el usuario los ha ocultado
+      \State ordenar $L$ por $S$ decreciente; después, $\mathcal{C}$ decreciente; después, número de relaciones decreciente; y por último, identificador
+      \State $V \gets \{e_0\}$; \quad $obras \gets 0$
+      \ForAll{$x \in L$, en orden, mientras $|V| < \texttt{maxNodos}$}
+        \If{$x$ es una obra \textbf{y} $obras = \texttt{maxObras}$} \State \textbf{continuar} \Comment{cuota}
         \EndIf
-      \EndWhile
-      \State calcular la centralidad de $S$; \Return $S$
-    \EndFunction
-    \Statex
-    \Function{Expandir}{$x$}
-      \State \Return $\{(y,\ x.rel\cdot r.rel) : r$ relación de $x$ hacia $y \notin S$, $x.rel\cdot r.rel > u\}$
+        \State añadir $x$ a $V$; si es obra, $obras \gets obras + 1$
+      \EndFor
+      \State $A \gets$ relaciones \texttt{dibujables} entre nodos de $V$ \Comment{todas las del par (RF-38)}
+      \ForAll{$x \in V$ sin ninguna relación en $A$}
+        \State añadir a $A$ una arista \texttt{COINCIDENCIAS} hacia $e_0$, si $x \in D$, o hacia su mejor nodo directo
+      \EndFor
+      \State calcular la centralidad de $V$ \Comment{sección~\ref{sec:alg-fuerzas}}
+      \State \Return $(V, A)$
     \EndFunction
   \end{algorithmic}
 \end{algorithm}
 
-Maximizar un producto de valores en $(0,1]$ equivale a minimizar $\sum -\log r_i$, una suma de pesos no negativos, así que el algoritmo es el de Dijkstra~\cite{dijkstra1959} con dos cortes: el tope de nodos y el umbral. Por la misma razón que en Dijkstra, los nodos entran en orden decreciente de relevancia y, al cortar, quedan exactamente los más relevantes. La lista de pendientes es un vector, con un coste total de $O(k\cdot P + m_k)$ para $P$ pendientes; en la práctica tarda unos 15~ms. Una cola de prioridad daría $O((k+m)\log m)$ y queda como mejora si los vecindarios reales son mucho mayores. Una búsqueda por niveles de profundidad fija se descartó porque trata igual un matrimonio que una exposición compartida y su tamaño varía mucho de una entidad a otra.
+El orden con cuatro criterios hace que el corte no dependa del orden en que llegan los datos. La cuota de obras existe porque, en los artistas prolíficos, las obras propias valen 1 y llenaban las 150 plazas, de modo que el maestro y los alumnos quedaban fuera. El desempate por número de relaciones decide qué obras entran cuando un autor tiene más de 50 con la misma relevancia: las más documentadas. La entidad central siempre entra y ocupa una de las 150 plazas. La arista sintética aparece cuando un nodo incluido solo coincide con $e_0$ en eventos grandes, que no generan aristas dibujables; sin ella, el nodo quedaría suelto en la escena.
 
-\texttt{GestorSubgrafos} guarda el último vecindario y su umbral $u_g$: por la Proposición~\ref{prop:vecindario}, si el usuario sube el umbral ($u \ge u_g$) no hace falta pedir nada al servidor. Además, \texttt{AjustadorUmbral} elige el umbral inicial de cada entidad, entre los 20 valores del deslizador, para que salgan unos 100 nodos, ya que con un umbral fijo casi todas las entidades llegaban al tope. Cuando hay varias relaciones entre el mismo par (RF-38), se usa la mejor para decidir si el vecino entra y se dibujan todas como curvas separadas.
+\paragraph{Codificación visual.} La distancia a la central es $\rho(S)=6+40\,(1-S)$ (sección~\ref{sec:alg-fuerzas}, RF-17), y la opacidad del nodo es $0{,}25+0{,}75\,\mathcal{C}\,K$: lo que la base de datos afirma con datos creíbles se ve opaco, y lo que la aplicación supone, o se apoya en datos dudosos, translúcido (RF-46). Cada relación tiene el color de su tipo (RF-20), y las parejas sin relación declarada se dibujan con línea discontinua (RF-21). Al pasar el puntero, cada nodo explica de dónde le viene la relevancia, con la credibilidad cuando es menor que 1 (por ejemplo, «Mentoría (su maestro; credibilidad 0,30)»), sin afirmar nunca que dos personas se conocen si no hay una relación declarada (RF-47, RNF-32).
+
+\paragraph{Muelles.} Hay un muelle por pareja de nodos incluidos, aunque entre ellos se dibujen varias curvas, con el peso que esa pareja transmite en el cálculo (Tabla~\ref{tab:muelles}). Con un muelle por curva, una pareja con cinco exposiciones compartidas tiraría cinco veces. El dibujo nunca modifica la relevancia; si lo hiciera, el cálculo dependería de su propio resultado.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Peso del muelle entre dos nodos incluidos.}
+\label{tab:muelles}
+\begin{tabular}{|p{0.36\textwidth}|p{0.52\textwidth}|}
+\hline
+\textbf{Pareja} & \textbf{Peso $w$} \\ \hline
+Un nodo directo $y$ que transmite a $x$ & $\phi(y)\,\mathrm{Tr}(e_0,y\to x)\,F(y,x)\,\phi(x)\,\eta(y,t_{yx})$; si los dos son directos, el mayor de los dos sentidos \\ \hline
+Cualquier otra pareja & $F\,\mathcal{C}$ de la pareja \\ \hline
+Con la entidad central & Sin muelle: la restricción radial fija la distancia \\ \hline
+\end{tabular}
+\end{table}
+
+\paragraph{Complejidad.} Ordenar los $N$ candidatos cuesta $O(N\log N)$, y recorrer las relaciones de los nodos incluidos, $O(m_k)$. Como la relevancia no depende del umbral (Proposición~\ref{prop:localidad}), mover el deslizador no genera peticiones. En la implementación actual, \texttt{ConstructorSubgrafo} vuelve a calcular las relevancias con las relaciones que ya están en la caché, y obtiene el mismo resultado; guardarlas entre dos cambios de umbral evitaría ese cálculo.
+
+\subsection{Ajuste del umbral inicial}
+\label{sec:alg-ajuste}
+
+Con un umbral fijo, el tamaño del subgrafo varía mucho de una entidad a otra. \texttt{AjustadorUmbral} elige el umbral inicial de cada entidad, entre los 20 valores del deslizador, para que salgan unos 30 nodos (\texttt{nodosObjetivo}): cuenta, para cada valor $u$, cuántos nodos tienen $S>u$, con las cuotas ya aplicadas y sin pasar del máximo, y se queda con el más cercano al objetivo y, en un empate, con el más alto. Nunca elige un umbral que deje sola a la central si otro da algún nodo: en un artista con 50 obras de $S=1$, «solo la central» quedaría más cerca de 30 que «51 nodos». Como $S$ ya está calculada y no depende del umbral, el ajuste no hace peticiones y cuesta $O(20\,N)$. Solo se aplica al abrir una entidad; si el usuario mueve el deslizador, se respeta su valor.
 
 \subsection{Centralidad, disposición y grupos}
 \label{sec:alg-fuerzas}
 
-El tamaño de cada nodo representa su centralidad de grado ponderada~\cite{freeman1978}, $C(x)=\sum_{r\ni x} r.rel \,/\, \max_y \sum_{r\ni y} r.rel$, de coste $O(k+m_k)$ (RF-18). La intermediación y la cercanía se descartaron porque, en un subgrafo construido alrededor de una entidad, casi todos los caminos mínimos pasan por ella.
+El tamaño de cada nodo representa su centralidad de grado ponderada~\cite{freeman1978}, $C(x)=\sum_{a\ni x} r_a \,/\, \max_y \sum_{a\ni y} r_a$, donde $a$ recorre las relaciones dibujadas del subgrafo en las que está el nodo y $r_a$ es el valor de la relación según la ecuación~\eqref{eq:prueba}. Cuesta $O(k+m_k)$ (RF-18, RF-37). La intermediación y la cercanía se descartaron porque, en un subgrafo construido alrededor de una entidad, casi todos los caminos mínimos pasan por ella.
 
-\texttt{SimulacionFuerzas} coloca los nodos con un modelo de muelles y repulsión~\cite{fruchterman1991}. Cada relación es un muelle de longitud $\ell(r)=2+20(1-r)$ y rigidez $f(r)=4r^2$, de modo que los vínculos fuertes juntan más a sus entidades (RF-40). Tras cada paso, cada nodo se proyecta sobre la esfera de radio
+\texttt{SimulacionFuerzas} coloca los nodos con un modelo de muelles y repulsión~\cite{fruchterman1991} (RNF-28). Cada pareja es un muelle de longitud $\ell(w)=2+20(1-w)$ y rigidez $f(w)=4w^2$, de modo que los vínculos fuertes juntan más a sus entidades (RF-40). Tras cada paso, cada nodo se proyecta sobre la esfera de radio
 \begin{equation}
-  \rho(r) = 6 + 40\,(1-r)
+  \rho(S) = 6 + 40\,(1-S)
 \end{equation}
-alrededor de la central, siendo $r$ su relevancia: las fuerzas solo pueden girarlo, y la distancia a la central representa siempre la relevancia (RF-17). La posición inicial reparte los vecinos directos con una espiral de Fibonacci y la temperatura decae en 300 pasos, por lo que la escena se estabiliza en unos 100 fotogramas (RNF-29). La repulsión cuesta $O(k^2)$ por paso, asumible con 150 nodos; Barnes-Hut~\cite{barneshut1986} no compensa a ese tamaño. Se optó por una implementación propia frente a bibliotecas como \texttt{3d-force-graph}~\cite{asturiano3dforcegraph} porque estas no permiten intercalar la proyección radial y añadirían otra dependencia a Three.js. \TODO{completar con los fps medidos.}
+alrededor de la central: las fuerzas solo pueden girarlo, y la distancia a la central representa siempre la relevancia (RF-17). La posición inicial reparte los vecinos directos con una espiral de Fibonacci y la temperatura decae en 300 pasos, por lo que la escena se estabiliza en unos 100 fotogramas (RNF-29). La repulsión cuesta $O(k^2)$ por paso, asumible con 150 nodos; la aproximación de Barnes-Hut~\cite{barneshut1986} no compensa a ese tamaño. Se optó por una implementación propia frente a bibliotecas como \texttt{3d-force-graph}~\cite{asturiano3dforcegraph} porque estas no permiten intercalar la proyección radial y añadirían otra dependencia a Three.js. \TODO{completar con los fps medidos.}
 
-En el modo «Por grupos», \texttt{DetectorComunidades} agrupa las entidades por propagación de etiquetas~\cite{raghavan2007} ponderada por la relevancia, sin la central y con orden fijo para que sea determinista. Se prefirió a Louvain~\cite{blondel2008} por sencillez. Cada grupo recibe una dirección y una fuerza adicional lleva a sus nodos hacia ella sin cambiar su radio.
+En el modo «Por grupos», \texttt{DetectorComunidades} agrupa las entidades por propagación de etiquetas~\cite{raghavan2007} ponderada por el valor $r_a$ de cada relación dibujada, sin la central y con orden fijo para que sea determinista. Se prefirió al método de Louvain~\cite{blondel2008} por sencillez. Cada grupo recibe una dirección y una fuerza adicional lleva a sus nodos hacia ella sin cambiar su radio.
 
 \subsection{Otros algoritmos}
 \label{sec:alg-otros}
 
 \begin{itemize}
   \item \textbf{Búsqueda tolerante} (\texttt{Buscador}, RF-01 a RF-05, RF-44). Se hace en el navegador sobre el índice de nombres en todos los idiomas. Normaliza mayúsculas y tildes, y acepta prefijos, palabras, subcadenas y hasta 2 erratas según la distancia de Levenshtein~\cite{levenshtein1966}. El coste es $O(N L^2)$ para $N$ nombres de longitud $L$. \TODO{medir con el tamaño real de REFRACTS.}
-  \item \textbf{Colores de los tipos} (\texttt{PaletaColores}, RF-39). El tono del tipo $i$, en orden alfabético, es $137{,}508^\circ\cdot i \bmod 360^\circ$ (ángulo áureo), de modo que los tonos no se repiten y cada tipo tiene siempre el mismo color.
-  \item \textbf{Caché en el servidor} (\texttt{CacheRespuestas}, RNF-02, RNF-05). Guarda 200 respuestas durante 600~s con expulsión LRU, y las peticiones iguales simultáneas esperan a un único cálculo.
+  \item \textbf{Colores de los tipos} (\texttt{PaletaColores}, RF-20, RF-39). El tono del tipo $i$, en orden alfabético, es $137{,}508^\circ\cdot i \bmod 360^\circ$ (ángulo áureo), de modo que los tonos no se repiten y cada tipo tiene siempre el mismo color.
+  \item \textbf{Cachés.} En el navegador, \texttt{RepositorioVecindario} guarda las relaciones recibidas, de modo que volver a una entidad no genera peticiones. En el servidor, \texttt{CacheRespuestas} guarda hasta 5000 respuestas durante 600~s con expulsión LRU, y las peticiones iguales simultáneas esperan a un único cálculo (RNF-02, RNF-05). \texttt{POST /api/relaciones} la usa entidad a entidad: si otra petición comparte entidades con una anterior, sus relaciones no se vuelven a derivar.
 \end{itemize}
 
 % =====================================================================
 \section{Diseño de la base de datos}
 \label{sec:bd}
 
-La base de datos la proporciona el IRTIC y es de grafos, lo que se ajusta a la operación principal: recorrer caminos de longitud variable cuyo final depende de los valores encontrados. En un modelo de grafos el coste de pasar a un vecino no depende del tamaño de la base de datos~\cite{robinson2015}, y un tipo nuevo es una etiqueta más, sin cambiar el esquema.
+La base de datos la proporciona el IRTIC y es de grafos, lo que se ajusta a la operación principal: leer las relaciones de una entidad y de sus vecinos. En un modelo de grafos el coste de pasar a un vecino no depende del tamaño de la base de datos~\cite{robinson2015}, y un tipo nuevo es una etiqueta más, sin cambiar el esquema.
 
 \subsection{Modelo de datos de REFRACTS}
 
@@ -198,11 +664,11 @@ La Figura~\ref{fig:bd-refracts} muestra el modelo. Las etiquetas tienen tres pap
 \begin{sidewaysfigure}
   \centering
   \diagramaapaisado{bd_refracts}
-  \caption{Modelo de REFRACTS en Neo4j. Azul: entidad; naranja: intermediario; verde: auxiliar. En negrita, las propiedades que añade la aplicación.}
+  \caption{Modelo de REFRACTS en Neo4j. Azul: entidad; naranja: intermediario; verde: auxiliar.}
   \label{fig:bd-refracts}
 \end{sidewaysfigure}
 
-El visor trabaja con un grafo derivado en el que las entidades se unen directamente (Figura~\ref{fig:bd-derivacion}). Cada relación derivada toma el tipo y la relevancia de su intermediario, de modo que todas las parejas de un mismo intermediario comparten valor.
+El visor trabaja con un grafo derivado en el que las entidades se unen directamente (Figura~\ref{fig:bd-derivacion}). Cada relación derivada toma el tipo de su intermediario y lleva los datos que necesita la medida de relevancia: roles, número de participantes por clase, \texttt{via}, periodo, fecha, credibilidades y si es dibujable.
 
 \begin{figure}[htbp]
   \centering
@@ -211,38 +677,59 @@ El visor trabaja con un grafo derivado en el que las entidades se unen directame
   \label{fig:bd-derivacion}
 \end{figure}
 
-\subsection{Propiedades añadidas y consultas}
+\subsection{Solo lectura y consultas}
 
-La aplicación añade a cada intermediario tres propiedades: \texttt{relevance} (en $[0,1]$), \texttt{relevanceSource} (\texttt{auto} o \texttt{manual}) y \texttt{relevanceVersion}. Se guardan en el intermediario, y no en cada pareja, porque las parejas no existen en la base de datos y materializarlas obligaría a mantener $p(p-1)/2$ relaciones por intermediario.
+La aplicación no escribe nada en la base de datos (RNF-11): no guarda relevancias ni ninguna otra propiedad. El diseño del incremento~3 sí lo hacía, y exigía un permiso de escritura que solo Neo4j Enterprise permite limitar a unas propiedades concretas. Al pasar el cálculo al navegador, ese conflicto desaparece y basta con un usuario de solo lectura.
 
-Las consultas a Neo4j se implementan en el incremento~4 en \texttt{RepositorioNeo4j} y \texttt{AlmacenRelevanciasNeo4j}, que sustituyen a las clases de datos simulados sin cambiar las demás. Todas usan parámetros, nunca concatenación de texto (RNF-13), y las listas de etiquetas se pasan desde la configuración. El Listado~\ref{lst:cypher-guardar} guarda una relevancia sin pisar un valor manual; si dos peticiones calculan la misma a la vez, la segunda escritura ya no cumple la condición, y en todo caso ambas escriben el mismo valor.
+Las consultas a Neo4j se implementan en el incremento~4 en \texttt{RepositorioNeo4j}, que sustituye a \texttt{RepositorioSimulado} sin cambiar las demás clases. Todas usan parámetros, nunca concatenación de texto (RNF-13), y las listas de etiquetas se pasan desde la configuración. El Listado~\ref{lst:cypher-relaciones} obtiene, para un trozo de hasta 200 entidades, los intermediarios y sus participantes con roles y credibilidades.
 
-\begin{lstlisting}[style=codigo, caption={Consulta prevista para guardar una relevancia.}, label={lst:cypher-guardar}]
-MATCH (i) WHERE elementId(i) = $id
-  AND coalesce(i.relevanceSource, 'auto') <> 'manual'
-  AND coalesce(i.relevanceVersion, 0) < $version
-SET i.relevance = $valor, i.relevanceSource = 'auto',
-    i.relevanceVersion = $version
+\begin{lstlisting}[style=codigo, caption={Consulta prevista para \texttt{POST /api/relaciones}.}, label={lst:cypher-relaciones}]
+UNWIND $ids AS idEntidad
+MATCH (e) WHERE elementId(e) = idEntidad
+MATCH (e)-[r1]-(i)
+WHERE NOT type(r1) IN $relacionesIgnoradas
+  AND NONE(l IN labels(i) WHERE l IN $etiquetasEntidad
+                             OR l IN $etiquetasAuxiliares
+                             OR l IN $tiposSinRelacion)
+MATCH (i)-[r2]-(otra)
+WHERE NOT type(r2) IN $relacionesIgnoradas
+  AND ANY(l IN labels(otra) WHERE l IN $etiquetasEntidad)
+OPTIONAL MATCH (i)-[rf:HAS_EXTERNAL_SOURCE]->(f)
+WITH idEntidad, i, r2, otra,
+     collect({enlace: properties(rf), fuente: properties(f)}) AS fuentes
+RETURN idEntidad, elementId(i) AS idIntermedio, labels(i) AS etiquetas,
+       properties(i) AS propiedades, fuentes,
+       elementId(otra) AS idOtra, type(r2) AS via, properties(r2) AS participacion
 \end{lstlisting}
 
-\TODO{comprobar las consultas con la base de datos real.}
+La consulta devuelve las propiedades en bruto, y el servidor busca en ellas la credibilidad con los nombres de la configuración (Algoritmo~\ref{alg:credibilidad}). Así, cuando se sepa cómo la guarda REFRACTS, no habrá que cambiar la consulta. \TODO{comprobar las consultas con la base de datos real; añadir las relaciones directas, el periodo y el lugar.}
 
-\subsection{Configuración, seguridad y datos simulados}
+\subsection{Configuración y datos simulados}
 
-La clasificación de las etiquetas, los límites de la regla y los pesos están en \texttt{servidor/configuracion.json}, que se valida al arrancar. Un tipo nuevo en REFRACTS no exige cambiar el código: se trata como intermediario y hereda el peso de su padre (RNF-16, RNF-31).
+La clasificación de las etiquetas, los límites de la regla y la lectura de la credibilidad están en \texttt{servidor/configuracion.json}, que se valida al arrancar. Los parámetros de la medida de relevancia están en \texttt{public/relevancia.json} (RNF-16). Un tipo nuevo en REFRACTS no exige cambiar el código: se trata como intermediario y hereda el peso y la transmisión de su padre (RNF-31). El Listado~\ref{lst:config-credibilidad} muestra el bloque de la credibilidad.
 
-RNF-11 pide acceso de solo lectura salvo las propiedades de relevancia. Hay dos opciones, a decidir con el IRTIC: conceder permiso de escritura solo sobre esas tres propiedades, lo que requiere Neo4j Enterprise~\cite{neo4jprivilegios}, o guardar las relevancias en un almacén propio, que el diseño ya admite con otra implementación de \texttt{AlmacenRelevancias}. Las credenciales se leen de variables de entorno (RNF-12). \TODO{decidir la opción con el IRTIC; definir RNF-23.}
+\begin{lstlisting}[style=codigo, caption={Lectura de la credibilidad en \texttt{servidor/configuracion.json}.}, label={lst:config-credibilidad}]
+"credibilidad": {
+  "propiedades": ["credibility", "credibilidad", "confidence", "reliability"],
+  "escala": "auto",
+  "valoresTexto": { "alta": 0.9, "media": 0.6, "baja": 0.3 },
+  "deFuentes": true,
+  "combinarFuentes": "maximo"
+}
+\end{lstlisting}
 
-Para desarrollar sin Neo4j, \texttt{RepositorioSimulado} implementa la misma interfaz sobre un JSON con la forma de REFRACTS, generado con semilla fija: 1462 nodos y 2500 relaciones. Incluye a propósito casos límite: intermediarios con 14 participantes, un tipo sin peso propio y relaciones directas entre personas.
+Para desarrollar sin Neo4j, \texttt{RepositorioSimulado} implementa la misma interfaz sobre un JSON con la forma de REFRACTS. Hay dos juegos de datos. El pequeño (\texttt{simulado}), generado con semilla fija, tiene 1552 nodos y 2623 relaciones e incluye a propósito casos límite: once intermediarios con más de 10 participantes (el mayor, con 58), un tipo sin peso propio (\texttt{Apprenticeship}) y relaciones directas entre personas (\texttt{STUDENT\_OF}). El grande (\texttt{simuladaGrande}) tiene unas 25\,000 entidades con distribuciones de cola larga y, de forma opcional, credibilidades y registros falsos para medir la medida de relevancia en el laboratorio (RNF-33).
 
 \subsection{Dudas abiertas}
 \label{sec:bd-dudas}
 
 \begin{itemize}
+  \item Cómo guardará REFRACTS la credibilidad: nombre de la propiedad, escala y si estará en el dato, en la participación o en la fuente.
   \item Erratas en etiquetas (\texttt{Ubication}, \texttt{Employement}, \texttt{OCURRED\_AT}); si se corrigen, basta con cambiar la configuración.
+  \item Si \texttt{PRODUCED} y \texttt{CREATE} son la misma relación entre una creación y su obra.
   \item Si los subtipos son varias etiquetas en un mismo nodo o nodos de una taxonomía.
   \item La falta de un identificador estable, ya que \texttt{elementId} no lo garantiza (RF-35).
-  \item El tamaño del índice de nombres que se descarga al arrancar.
+  \item El tamaño de la base de datos, que afecta al índice de nombres que se descarga al arrancar.
 \end{itemize}
 
 % =====================================================================
@@ -269,7 +756,7 @@ Clase cuyos métodos lanzan «No implementado» & \texttt{<<interface>>} \\ \hli
 
 \subsection{Servidor}
 
-En la Figura~\ref{fig:clases-servidor}, \texttt{app} define las rutas de FastAPI; \texttt{api} contiene la caché; \texttt{logica}, la configuración, la clasificación de etiquetas y el cálculo de relevancias; y \texttt{datos}, los repositorios, la regla de relaciones derivadas y los almacenes de relevancia. Las clases previstas son las que conectan con Neo4j. \TODO{decidir si se eliminan las clases del incremento~2 que quedan en \texttt{servidor/modelo}.}
+En la Figura~\ref{fig:clases-servidor}, \texttt{app} define las rutas de FastAPI, entre ellas \texttt{POST /api/relaciones}; \texttt{api} contiene la caché y la conversión a JSON; \texttt{logica}, la configuración, la clasificación de etiquetas y \texttt{NormalizadorCredibilidad}; \texttt{datos}, los repositorios y \texttt{ProyectorRelaciones}, que aplica la regla de relaciones derivadas y junta los eventos duplicados; y \texttt{simulacion}, el generador de la base de datos simulada grande y de sus credibilidades. Las clases previstas son las que conectan con Neo4j. Ya no hay clases que calculen o guarden la relevancia. Las clases del incremento~2 que quedan en \texttt{servidor/modelo} solo las usa \texttt{FabricaEntidades}, y a esta solo la usan las pruebas, por lo que no se dibujan. \TODO{decidir si se eliminan las clases del incremento~2 que quedan en \texttt{servidor/modelo}.}
 
 \begin{sidewaysfigure}
   \centering
@@ -289,7 +776,7 @@ La Figura~\ref{fig:clases-cliente} resume las clases principales del cliente y c
   \label{fig:clases-cliente}
 \end{figure}
 
-\paragraph{modelo} (Figura~\ref{fig:clases-modelo}). Las clases del dominio, sin dependencias de otros paquetes. \texttt{Entidad} guarda además los atributos que la clase no conoce, para que una propiedad nueva de la base de datos se muestre sin cambiar el código.
+\paragraph{modelo} (Figura~\ref{fig:clases-modelo}). Las clases del dominio, sin dependencias de otros paquetes. \texttt{Entidad} guarda además los atributos que la clase no conoce, para que una propiedad nueva de la base de datos se muestre sin cambiar el código. Cada nodo relevante guarda $S$, $R$, $\mathcal{C}$, $K$, su origen (declarada, coincidencias o deducida) y la explicación de su relevancia.
 
 \begin{figure}[htbp]
   \centering
@@ -298,7 +785,7 @@ La Figura~\ref{fig:clases-cliente} resume las clases principales del cliente y c
   \label{fig:clases-modelo}
 \end{figure}
 
-\paragraph{datos} (Figura~\ref{fig:clases-datos}). \texttt{ClienteServicio} es la única clase que hace peticiones HTTP. \texttt{RepositorioVecindario} guarda el vecindario en memoria con un índice de relaciones por entidad.
+\paragraph{datos} (Figura~\ref{fig:clases-datos}). \texttt{ClienteServicio} es la única clase que hace peticiones HTTP. \texttt{RepositorioVecindario} es la caché de relaciones del navegador: guarda las relaciones recibidas, con un índice por entidad, sabe de qué entidades están completas y normaliza la credibilidad que llega con \texttt{NormalizadorCredibilidad}, del paquete \texttt{logica}.
 
 \begin{figure}[htbp]
   \centering
@@ -307,13 +794,20 @@ La Figura~\ref{fig:clases-cliente} resume las clases principales del cliente y c
   \label{fig:clases-datos}
 \end{figure}
 
-\paragraph{logica} (Figuras~\ref{fig:clases-logica-subgrafo} y~\ref{fig:clases-logica-control}). La primera figura contiene el cálculo del subgrafo; \texttt{Buscador}, \texttt{PaletaColores} y \texttt{DetectorComunidades}, que no se relacionan con otras clases del paquete, no se dibujan. La segunda contiene el controlador.
+\paragraph{logica} (Figuras~\ref{fig:clases-logica-subgrafo}, \ref{fig:clases-logica-relevancia} y~\ref{fig:clases-logica-control}). La primera figura contiene la carga y la selección: \texttt{GestorSubgrafos}, \texttt{AjustadorUmbral}, \texttt{ConstructorSubgrafo}, \texttt{SeleccionadorNodos}, \texttt{CalculadorCentralidad} y la estrategia de relevancia, que crea \texttt{FabricaRelevancia}. La segunda contiene las piezas de la medida de relevancia (\texttt{CalculadorEvidencia}, \texttt{PropagacionDesdeDirectos}, \texttt{TablaTransferencia}, \texttt{CompatibilidadTemporal}, \texttt{PenalizacionGrado}, \texttt{RelevanciaCompuesta} y \texttt{RepartoParticipantes}). \texttt{Buscador}, \texttt{PaletaColores} y \texttt{DetectorComunidades}, que no se relacionan con otras clases del paquete, no se dibujan. La tercera contiene el controlador.
 
 \begin{figure}[htbp]
   \centering
   \diagrama[0.8]{clases_logica_subgrafo}
-  \caption{Paquete \texttt{logica}: cálculo del subgrafo.}
+  \caption{Paquete \texttt{logica}: carga y selección del subgrafo.}
   \label{fig:clases-logica-subgrafo}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \diagrama{clases_logica_relevancia}
+  \caption{Paquete \texttt{logica}: piezas de la medida de relevancia.}
+  \label{fig:clases-logica-relevancia}
 \end{figure}
 
 \begin{figure}[htbp]
@@ -323,7 +817,7 @@ La Figura~\ref{fig:clases-cliente} resume las clases principales del cliente y c
   \label{fig:clases-logica-control}
 \end{figure}
 
-\paragraph{vista3d} (Figura~\ref{fig:clases-vista3d}). \texttt{EscenaGrafo} crea la escena de Three.js y la anima. Las subclases de \texttt{NodoVisual} solo definen la geometría y el color, de modo que cada tipo de entidad se distingue también por la forma (RF-19, RNF-26).
+\paragraph{vista3d} (Figura~\ref{fig:clases-vista3d}). \texttt{EscenaGrafo} crea la escena de Three.js y la anima. Las subclases de \texttt{NodoVisual} solo definen la geometría y el color, de modo que cada tipo de entidad se distingue también por la forma (RF-19, RNF-26). La opacidad y la línea discontinua se aplican en la clase base y en \texttt{EnlaceVisual}.
 
 \begin{figure}[htbp]
   \centering
@@ -332,7 +826,7 @@ La Figura~\ref{fig:clases-cliente} resume las clases principales del cliente y c
   \label{fig:clases-vista3d}
 \end{figure}
 
-\paragraph{interfaz y aplicacion} (Figura~\ref{fig:clases-interfaz}). \texttt{InterfazUsuario} compone los siete paneles. \texttt{Aplicacion} crea y conecta todas las piezas.
+\paragraph{interfaz y aplicacion} (Figura~\ref{fig:clases-interfaz}). \texttt{InterfazUsuario} compone los paneles. \texttt{Aplicacion} crea y conecta todas las piezas. El laboratorio (\texttt{laboratorio.html}) tiene sus propias clases y no se enlaza desde la interfaz.
 
 \begin{figure}[htbp]
   \centering
@@ -341,16 +835,25 @@ La Figura~\ref{fig:clases-cliente} resume las clases principales del cliente y c
   \label{fig:clases-interfaz}
 \end{figure}
 
+\paragraph{laboratorio} (Figura~\ref{fig:clases-laboratorio}). \texttt{Laboratorio} es la página. \texttt{PropiedadesRelevancia} comprueba las propiedades P0 a P23 sobre los escenarios de \texttt{EscenariosPrueba}; \texttt{MedidorMuestra} calcula una muestra de entidades con las mismas clases que la aplicación (\texttt{FabricaRelevancia} y \texttt{GestorSubgrafos}) y reparte lo que mide entre \texttt{MedidasRelevancia} y \texttt{AnalizadorTipos}; \texttt{PruebaMonotonia} añade relaciones al azar y comprueba que ningún valor baja; e \texttt{InformeLaboratorio} lo escribe todo en Markdown.
+
+\begin{figure}[htbp]
+  \centering
+  \diagrama[0.9]{clases_laboratorio}
+  \caption{Paquete \texttt{laboratorio}.}
+  \label{fig:clases-laboratorio}
+\end{figure}
+
 \subsection{Patrones y principios de diseño}
 \label{sec:patrones}
 
 \begin{itemize}
-  \item \textbf{Estrategia.} La medida de relevancia, que es lo que más probablemente cambie, está detrás de \texttt{EstrategiaRelevancia} en el servidor y en el cliente (principio abierto/cerrado).
+  \item \textbf{Estrategia.} La medida de relevancia, que es lo que más probablemente cambie, está detrás de la interfaz \texttt{EstrategiaRelevanciaNodos}, implementada por \texttt{RelevanciaNodosTresCapas} y, para comparar, por \texttt{RelevanciaNodosMejorCamino}, la medida del diseño anterior, que se elige con \texttt{"estrategiaNodos": "mejorCamino"}. Otra medida se conecta sin modificar \texttt{GestorSubgrafos} ni \texttt{ConstructorSubgrafo} (principio abierto/cerrado), y el laboratorio compara configuraciones con la misma interfaz.
   \item \textbf{Fábrica.} \texttt{FabricaEntidades} y \texttt{FabricaNodosVisuales} deciden en un solo sitio qué subclase corresponde a cada tipo.
   \item \textbf{Método plantilla.} \texttt{NodoVisual} implementa el comportamiento común y delega en las subclases la geometría y el color.
   \item \textbf{Modelo-vista-controlador.} \texttt{ControladorExploracion} recibe todas las acciones del usuario y coordina el modelo y las dos vistas, que no se comunican entre sí.
-  \item \textbf{Fachada.} \texttt{InterfazUsuario} oculta al controlador los siete paneles.
-  \item \textbf{Repositorio e inversión de dependencias.} Las clases dependen de interfaces (\texttt{RepositorioDatos}, \texttt{AlmacenRelevancias}), de modo que pasar a Neo4j supone sustituir dos clases (RNF-17).
+  \item \textbf{Fachada.} \texttt{InterfazUsuario} oculta al controlador los paneles.
+  \item \textbf{Repositorio e inversión de dependencias.} El servidor depende de la interfaz \texttt{RepositorioDatos}, de modo que pasar a Neo4j supone sustituir una clase (RNF-17).
   \item \textbf{Inyección de dependencias.} \texttt{Aplicacion} crea las clases principales en un único método, lo que permite sustituirlas por dobles en las pruebas.
 \end{itemize}
 
@@ -360,7 +863,7 @@ La Figura~\ref{fig:clases-cliente} resume las clases principales del cliente y c
 
 Cada operación de los casos de uso se describe con un diagrama de secuencia. Los métodos privados se escriben con \texttt{\#}. \TODO{añadir los identificadores CU-xx.}
 
-\paragraph{Cargar la aplicación} (Figura~\ref{fig:sec-cargar}). La configuración, los nombres y los tipos se piden en paralelo, con lo que el arranque dura lo que la petición más lenta.
+\paragraph{Cargar la aplicación} (Figura~\ref{fig:sec-cargar}). La configuración, los nombres, los tipos y la jerarquía de etiquetas se piden en paralelo, con lo que el arranque dura lo que la petición más lenta.
 
 \begin{figure}[htbp]
   \centering
@@ -378,7 +881,7 @@ Cada operación de los casos de uso se describe con un diagrama de secuencia. Lo
   \label{fig:sec-buscar}
 \end{figure}
 
-\paragraph{Explorar una entidad.} Es la operación principal. En el navegador (Figura~\ref{fig:sec-explorar-cliente}), \texttt{GestorSubgrafos} solo pide el vecindario si no tiene uno válido, y el detalle de la entidad se pide sin esperar. En el servidor (Figura~\ref{fig:sec-explorar-servidor}), si la respuesta no está en la caché, se recorre el vecindario y se asignan las relevancias que falten.
+\paragraph{Explorar una entidad.} Es la operación principal. En el navegador (Figura~\ref{fig:sec-explorar-cliente}), \texttt{GestorSubgrafos} hace las dos tandas del Algoritmo~\ref{alg:carga}, solo si la caché no tiene ya las relaciones; después \texttt{RelevanciaNodosTresCapas} calcula la relevancia, \texttt{AjustadorUmbral} elige el umbral inicial, \texttt{ConstructorSubgrafo} selecciona los nodos y \texttt{EscenaGrafo} los dibuja con su opacidad y sus líneas. El detalle de la entidad se pide sin esperar. En el servidor (Figura~\ref{fig:sec-explorar-servidor}), si la respuesta no está en la caché, se leen los intermediarios, se juntan los duplicados, se lee la credibilidad y se derivan las parejas.
 
 \begin{sidewaysfigure}
   \centering
@@ -394,7 +897,7 @@ Cada operación de los casos de uso se describe con un diagrama de secuencia. Lo
   \label{fig:sec-explorar-servidor}
 \end{sidewaysfigure}
 
-\paragraph{Cambiar el umbral} (Figura~\ref{fig:sec-umbral}). Si el umbral sube, se reutiliza el vecindario guardado (Proposición~\ref{prop:vecindario}); si baja, se pide uno más amplio.
+\paragraph{Cambiar el umbral} (Figura~\ref{fig:sec-umbral}). Se repite la construcción del Algoritmo~\ref{alg:subgrafo} sin ninguna petición y en los dos sentidos, porque la relevancia no depende del umbral (Proposición~\ref{prop:localidad}): las relaciones de $e_0$ y de sus directos ya están en \texttt{RepositorioVecindario}, y \texttt{ClienteServicio} no interviene. En el diseño anterior, bajar el umbral exigía pedir un vecindario más amplio.
 
 \begin{figure}[htbp]
   \centering
@@ -403,7 +906,7 @@ Cada operación de los casos de uso se describe con un diagrama de secuencia. Lo
   \label{fig:sec-umbral}
 \end{figure}
 
-\paragraph{Seleccionar un nodo o una relación} (Figura~\ref{fig:sec-seleccionar}). Un desplazamiento de más de 5 píxeles se interpreta como giro de cámara y no selecciona. Si el detalle llega cuando el usuario ya ha seleccionado otra cosa, se descarta.
+\paragraph{Seleccionar un nodo o una relación} (Figura~\ref{fig:sec-seleccionar}, RF-28, RF-29). Un desplazamiento de más de 5 píxeles se interpreta como giro de cámara y no selecciona. El panel de una relación muestra sus roles, su periodo, su lugar y su fecha; el de un nodo, además de $S$, $R$ y $\mathcal{C}$, la credibilidad de lo que lo une cuando $K<0{,}99$. Si el detalle de un nodo llega cuando el usuario ya ha seleccionado otra cosa, se descarta.
 
 \begin{figure}[htbp]
   \centering
@@ -412,7 +915,7 @@ Cada operación de los casos de uso se describe con un diagrama de secuencia. Lo
   \label{fig:sec-seleccionar}
 \end{figure}
 
-\paragraph{Navegar y volver} (Figura~\ref{fig:sec-navegar}, RF-30, RF-31). Navegar apunta la entidad actual en el historial; volver la recupera sin apuntarla de nuevo. Cada carga se numera para descartar respuestas que llegan tarde.
+\paragraph{Navegar y volver} (Figura~\ref{fig:sec-navegar}, RF-30, RF-31). Navegar apunta la entidad actual en el historial; volver la recupera sin apuntarla de nuevo y, como sus relaciones siguen en \texttt{RepositorioVecindario}, sin peticiones. Cada carga se numera para descartar respuestas que llegan tarde.
 
 \begin{figure}[htbp]
   \centering
@@ -421,7 +924,7 @@ Cada operación de los casos de uso se describe con un diagrama de secuencia. Lo
   \label{fig:sec-navegar}
 \end{figure}
 
-\paragraph{Filtrar y cambiar la disposición} (Figura~\ref{fig:sec-filtrar}, RF-32, RF-33). Solo cambian lo que se ve, sin peticiones: la escena consulta al filtro qué objetos son visibles, y el cambio de modo reactiva la simulación.
+\paragraph{Filtrar y cambiar la disposición} (Figura~\ref{fig:sec-filtrar}, RF-32, RF-33). Ocultar un tipo solo cambia lo que se ve: la escena consulta al filtro qué objetos son visibles. La casilla «Mostrar deducidos», en cambio, repite la selección del subgrafo, porque al quitar los nodos deducidos quedan plazas libres para otros. El cambio de modo reactiva la simulación.
 
 \begin{figure}[htbp]
   \centering
@@ -430,7 +933,7 @@ Cada operación de los casos de uso se describe con un diagrama de secuencia. Lo
   \label{fig:sec-filtrar}
 \end{figure}
 
-\paragraph{Pasar el puntero} (Figura~\ref{fig:sec-puntero}, RF-41). No pasa por el controlador porque no cambia el estado. La etiqueta se escribe con \texttt{textContent}, de modo que un nombre de la base de datos nunca se interpreta como HTML.
+\paragraph{Pasar el puntero} (Figura~\ref{fig:sec-puntero}, RF-41, RF-47). No pasa por el controlador porque no cambia el estado. La etiqueta muestra el nombre del nodo y de dónde le viene la relevancia. Se escribe con \texttt{textContent}, de modo que un nombre de la base de datos nunca se interpreta como HTML.
 
 \begin{figure}[htbp]
   \centering
@@ -443,7 +946,7 @@ Cada operación de los casos de uso se describe con un diagrama de secuencia. Lo
 \section{Diagrama de paquetes}
 \label{sec:paquetes}
 
-El cliente se organiza en capas (Figura~\ref{fig:paquetes}): \texttt{aplicacion} conecta todo; \texttt{interfaz} y \texttt{vista3d} son las vistas; \texttt{logica} contiene el controlador y los algoritmos; \texttt{datos} accede al servidor; y \texttt{modelo}, del que dependen todos, no depende de ninguno.
+El cliente se organiza en capas (Figura~\ref{fig:paquetes}): \texttt{aplicacion} conecta todo; \texttt{interfaz} y \texttt{vista3d} son las vistas; \texttt{logica} contiene el controlador y los algoritmos; \texttt{datos} accede al servidor; y \texttt{modelo}, del que dependen todos, no depende de ninguno. \texttt{laboratorio} queda aparte y usa \texttt{logica}, \texttt{datos}, \texttt{modelo} e \texttt{interfaz}.
 
 \begin{figure}[htbp]
   \centering
@@ -452,11 +955,11 @@ El cliente se organiza en capas (Figura~\ref{fig:paquetes}): \texttt{aplicacion}
   \label{fig:paquetes}
 \end{figure}
 
-Los \texttt{import} muestran un ciclo entre \texttt{logica} y \texttt{datos} en cada lado. En el cliente lo provoca \texttt{PaletaColores}: está en \texttt{logica}, pero la usa \texttt{RepositorioVecindario}, en \texttt{datos}, y podría estar en \texttt{modelo}. En el servidor, \texttt{AlmacenRelevancias}, una interfaz que define lo que necesita la lógica y que, según el principio de inversión de dependencias, debería estar en \texttt{logica}. Moverlas eliminaría ambos ciclos. \TODO{decidir si se mueven y actualizar la figura.}
+Las dependencias se han sacado de los \texttt{import} del código actual, sin las pruebas. En la versión del incremento~3 había un ciclo entre \texttt{logica} y \texttt{datos} en cada lado. En el servidor lo provocaba la interfaz \texttt{AlmacenRelevancias}, que ya no existe, y el ciclo ha desaparecido. En el cliente sigue: \texttt{GestorSubgrafos} y \texttt{ConstructorSubgrafo}, de \texttt{logica}, usan \texttt{RepositorioVecindario}, de \texttt{datos}, y esta usa \texttt{PaletaColores} y \texttt{NormalizadorCredibilidad}, de \texttt{logica}. Las dos podrían pasar a \texttt{modelo} o a \texttt{datos}, porque no dependen de nada más.
 
 \subsection{Despliegue}
 
-Un solo proceso Uvicorn sirve la página compilada y la API, que comparten origen y no necesitan CORS (Figura~\ref{fig:despliegue}). El servidor se conecta a Neo4j por Bolt y la comunicación con el navegador irá por HTTPS (RNF-14).
+Un solo proceso Uvicorn sirve la página compilada y la API, que comparten origen y no necesitan CORS (Figura~\ref{fig:despliegue}). El servidor se conecta a Neo4j por Bolt con un usuario de solo lectura (RNF-11), y la comunicación con el navegador irá por HTTPS (RNF-14).
 
 \begin{figure}[htbp]
   \centering
@@ -468,33 +971,26 @@ Un solo proceso Uvicorn sirve la página compilada y la API, que comparten orige
 \TODO{confirmar con el IRTIC dónde se aloja el servidor y si Neo4j es accesible desde él.}
 
 % ---------------------------------------------------------------------
-% Entradas nuevas para el fichero .bib (fruchterman1991 ya está en
-% tecnologias.tex):
+% Entradas para el fichero .bib (fruchterman1991 está en el capítulo 2).
+% Comprueba las páginas antes de la versión final.
 %
 % @article{dijkstra1959,
 %   author  = {Dijkstra, Edsger W.},
 %   title   = {A note on two problems in connexion with graphs},
 %   journal = {Numerische Mathematik},
-%   volume  = {1},
-%   pages   = {269--271},
-%   year    = {1959}
+%   volume  = {1}, pages = {269--271}, year = {1959}
 % }
 % @article{freeman1978,
 %   author  = {Freeman, Linton C.},
 %   title   = {Centrality in social networks: conceptual clarification},
 %   journal = {Social Networks},
-%   volume  = {1},
-%   number  = {3},
-%   pages   = {215--239},
-%   year    = {1978}
+%   volume  = {1}, number = {3}, pages = {215--239}, year = {1978}
 % }
 % @article{barneshut1986,
 %   author  = {Barnes, Josh and Hut, Piet},
 %   title   = {A hierarchical {O(N log N)} force-calculation algorithm},
 %   journal = {Nature},
-%   volume  = {324},
-%   pages   = {446--449},
-%   year    = {1986}
+%   volume  = {324}, pages = {446--449}, year = {1986}
 % }
 % @misc{asturiano3dforcegraph,
 %   author       = {Asturiano, Vasco},
@@ -506,38 +1002,138 @@ Un solo proceso Uvicorn sirve la página compilada y la API, que comparten orige
 %   author  = {Raghavan, Usha Nandini and Albert, R{\'e}ka and Kumara, Soundar},
 %   title   = {Near linear time algorithm to detect community structures in large-scale networks},
 %   journal = {Physical Review E},
-%   volume  = {76},
-%   number  = {3},
-%   pages   = {036106},
-%   year    = {2007}
+%   volume  = {76}, number = {3}, pages = {036106}, year = {2007}
 % }
 % @article{blondel2008,
 %   author  = {Blondel, Vincent D. and Guillaume, Jean-Loup and Lambiotte, Renaud and Lefebvre, Etienne},
 %   title   = {Fast unfolding of communities in large networks},
 %   journal = {Journal of Statistical Mechanics: Theory and Experiment},
-%   pages   = {P10008},
-%   year    = {2008}
+%   pages   = {P10008}, year = {2008}
 % }
 % @article{levenshtein1966,
 %   author  = {Levenshtein, Vladimir I.},
 %   title   = {Binary codes capable of correcting deletions, insertions, and reversals},
 %   journal = {Soviet Physics Doklady},
-%   volume  = {10},
-%   number  = {8},
-%   pages   = {707--710},
-%   year    = {1966}
+%   volume  = {10}, number = {8}, pages = {707--710}, year = {1966}
 % }
 % @book{robinson2015,
 %   author    = {Robinson, Ian and Webber, Jim and Eifrem, Emil},
 %   title     = {Graph Databases},
-%   edition   = {2},
-%   publisher = {O'Reilly Media},
-%   year      = {2015}
+%   edition   = {2}, publisher = {O'Reilly Media}, year = {2015}
 % }
-% @misc{neo4jprivilegios,
-%   author       = {{Neo4j}},
-%   title        = {Operations Manual: Write privileges},
-%   howpublished = {\url{https://neo4j.com/docs/operations-manual/current/authentication-authorization/privileges-writes/}},
-%   note         = {Consultado el 18/11/2026}
+% @inproceedings{pham2013,
+%   author    = {Pham, Huy and Shahabi, Cyrus and Liu, Yan},
+%   title     = {{EBM}: An Entropy-Based Model to Infer Social Strength from Spatiotemporal Data},
+%   booktitle = {Proceedings of the 2013 ACM SIGMOD International Conference on Management of Data},
+%   year      = {2013}, doi = {10.1145/2463676.2465301}
+% }
+% @book{suciu2011,
+%   author    = {Suciu, Dan and Olteanu, Dan and R{\'e}, Christopher and Koch, Christoph},
+%   title     = {Probabilistic Databases},
+%   series    = {Synthesis Lectures on Data Management}, number = {16},
+%   publisher = {Morgan \& Claypool}, year = {2011}
+% }
+% @inproceedings{chen2019,
+%   author    = {Chen, Xuelu and Chen, Muhao and Shi, Weijia and Sun, Yizhou and Zaniolo, Carlo},
+%   title     = {Embedding Uncertain Knowledge Graphs},
+%   booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+%   volume    = {33}, pages = {3363--3370}, year = {2019},
+%   doi       = {10.1609/aaai.v33i01.33013363}
+% }
+% @article{dong2015,
+%   author  = {Dong, Xin Luna and Gabrilovich, Evgeniy and Murphy, Kevin and Dang, Van and Horn, Wilko and Lugaresi, Camillo and Sun, Shaohua and Zhang, Wei},
+%   title   = {Knowledge-Based Trust: Estimating the Trustworthiness of Web Sources},
+%   journal = {Proceedings of the VLDB Endowment},
+%   volume  = {8}, number = {9}, pages = {938--949}, year = {2015},
+%   doi     = {10.14778/2776511.2776512}
+% }
+% @misc{crminf,
+%   author       = {{CIDOC CRM Special Interest Group}},
+%   title        = {Definition of the {CRMinf}: An Extension of {CIDOC CRM} to Support Argumentation, versión 1.2.1},
+%   howpublished = {\url{https://cidoc-crm.org/extensions/crminf/}},
+%   year         = {2026}
+% }
+% @book{josang2016,
+%   author    = {J{\o}sang, Audun},
+%   title     = {Subjective Logic: A Formalism for Reasoning Under Uncertainty},
+%   publisher = {Springer}, year = {2016}
+% }
+% @book{pearl1988,
+%   author    = {Pearl, Judea},
+%   title     = {Probabilistic Reasoning in Intelligent Systems: Networks of Plausible Inference},
+%   publisher = {Morgan Kaufmann}, year = {1988}
+% }
+% @article{haythornthwaite2002,
+%   author  = {Haythornthwaite, Caroline},
+%   title   = {Strong, Weak, and Latent Ties and the Impact of New Media},
+%   journal = {The Information Society},
+%   volume  = {18}, number = {5}, pages = {385--401}, year = {2002},
+%   doi     = {10.1080/01972240290108195}
+% }
+% @article{newman2001,
+%   author  = {Newman, M. E. J.},
+%   title   = {Scientific collaboration networks. {II}. Shortest paths, weighted networks, and centrality},
+%   journal = {Physical Review E},
+%   volume  = {64}, pages = {016132}, year = {2001}
+% }
+% @article{crandall2010,
+%   author  = {Crandall, David J. and Backstrom, Lars and Cosley, Dan and Suri, Siddharth and Huttenlocher, Daniel and Kleinberg, Jon},
+%   title   = {Inferring social ties from geographic coincidences},
+%   journal = {Proceedings of the National Academy of Sciences},
+%   volume  = {107}, number = {52}, pages = {22436--22441}, year = {2010}
+% }
+% @article{kossinets2006,
+%   author  = {Kossinets, Gueorgi and Watts, Duncan J.},
+%   title   = {Empirical analysis of an evolving social network},
+%   journal = {Science},
+%   volume  = {311}, number = {5757}, pages = {88--90}, year = {2006}
+% }
+% @inproceedings{sun2011,
+%   author    = {Sun, Yizhou and Han, Jiawei and Yan, Xifeng and Yu, Philip S. and Wu, Tianyi},
+%   title     = {{PathSim}: Meta path-based top-k similarity search in heterogeneous information networks},
+%   booktitle = {Proceedings of the VLDB Endowment},
+%   volume    = {4}, number = {11}, pages = {992--1003}, year = {2011}
+% }
+% @article{lao2010,
+%   author  = {Lao, Ni and Cohen, William W.},
+%   title   = {Relational retrieval using a combination of path-constrained random walks},
+%   journal = {Machine Learning},
+%   volume  = {81}, number = {1}, pages = {53--67}, year = {2010}
+% }
+% @article{holme2012,
+%   author  = {Holme, Petter and Saram{\"a}ki, Jari},
+%   title   = {Temporal networks},
+%   journal = {Physics Reports},
+%   volume  = {519}, number = {3}, pages = {97--125}, year = {2012}
+% }
+% @article{adamic2003,
+%   author  = {Adamic, Lada A. and Adar, Eytan},
+%   title   = {Friends and neighbors on the Web},
+%   journal = {Social Networks},
+%   volume  = {25}, number = {3}, pages = {211--230}, year = {2003}
+% }
+% @inproceedings{faloutsos2004,
+%   author    = {Faloutsos, Christos and McCurley, Kevin S. and Tomkins, Andrew},
+%   title     = {Fast discovery of connection subgraphs},
+%   booktitle = {Proceedings of the 10th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining},
+%   pages     = {118--127}, year = {2004}
+% }
+% @inproceedings{koren2006,
+%   author    = {Koren, Yehuda and North, Stephen C. and Volinsky, Chris},
+%   title     = {Measuring and extracting proximity in networks},
+%   booktitle = {Proceedings of the 12th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining},
+%   pages     = {245--255}, year = {2006}
+% }
+% @article{kamada1989,
+%   author  = {Kamada, Tomihisa and Kawai, Satoru},
+%   title   = {An algorithm for drawing general undirected graphs},
+%   journal = {Information Processing Letters},
+%   volume  = {31}, number = {1}, pages = {7--15}, year = {1989}
+% }
+% @article{noack2007,
+%   author  = {Noack, Andreas},
+%   title   = {Energy models for graph clustering},
+%   journal = {Journal of Graph Algorithms and Applications},
+%   volume  = {11}, number = {2}, pages = {453--480}, year = {2007}
 % }
 % ---------------------------------------------------------------------

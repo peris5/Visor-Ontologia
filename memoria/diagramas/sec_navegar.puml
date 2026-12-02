@@ -1,5 +1,6 @@
 @startuml sec_navegar
-' Operaciones: navegar a un vecino y volver.
+' Operaciones: navegar a un vecino y volver (v5). Volver no hace
+' peticiones: las relaciones siguen en RepositorioVecindario.
 !include estilo.iuml
 actor Usuario
 participant ":Controlador\nExploracion" as CTRL
@@ -11,6 +12,7 @@ Usuario -> CTRL : navegarA(id)
 activate CTRL
 CTRL -> HIS : registrar(idActual)
 CTRL -> CTRL : ~#cargarSubgrafo(id, true)
+note right : numeroCarga + 1; se descarta\nla respuesta de una carga anterior
 CTRL -> UI : setHabilitadoVolver(true)
 deactivate CTRL
 
@@ -20,7 +22,9 @@ activate CTRL
 CTRL -> HIS : volver()
 HIS --> CTRL : idAnterior
 opt idAnterior no es nulo
+  CTRL -> UI : setHabilitadoVolver(puedeVolver)
   CTRL -> CTRL : ~#cargarSubgrafo(idAnterior, true)
+  note right : sin peticiones (caché)
 end
 deactivate CTRL
 @enduml

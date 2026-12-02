@@ -11,9 +11,14 @@ import { Estadistica } from './Estadistica.js';
  * demás clases de src/laboratorio/, que usan las mismas clases que la
  * aplicación. Es una página de desarrollo: no se enlaza desde el visor.
  *
- * Cuatro pestañas: «Propiedades» (P0–P16 y robustez), «Medir sobre los datos»,
+ * Cuatro pestañas: «Propiedades» (P0–P23 y robustez), «Medir sobre los datos»,
  * «Comparar configuraciones» y «Tipos y datos». Las tres primeras usan la
  * PRIMERA configuración de «Comparar» (al abrir, la de public/relevancia.json).
+ *
+ * El desplegable «Servidor» elige con qué servidor se mide: el del puerto
+ * 8000 (/api) o uno segundo en el 8001 (/api-8001, ver vite.config.js), por
+ * ejemplo con VISOR_ORIGEN_DATOS=simuladaGrande. El informe lleva siempre la
+ * última medición y la monotonía: si faltan, se ofrece hacerlas antes.
  */
 export class Laboratorio {
   static CENTRALES_MONOTONIA = 60;
@@ -34,6 +39,8 @@ export class Laboratorio {
   #comparacion;
   #muestraUsada;
   #ocupado;
+  #urlServidor;
+  #datosDeLaBase;
 
   constructor() {
     this.#cliente = null;
@@ -47,6 +54,8 @@ export class Laboratorio {
     this.#comparacion = null;
     this.#muestraUsada = null;
     this.#ocupado = false;
+    this.#urlServidor = "/api";
+    this.#datosDeLaBase = null;
   }
 
   /** Punto de entrada (laboratorio.html). */
@@ -72,7 +81,12 @@ export class Laboratorio {
   }
 
   async #conectarConElServidor() {
-    this.#cliente = new ClienteServicio("/api");
+    this.#servidor = null;
+    this.#medicion = null;
+    this.#monotonia = null;
+    this.#comparacion = null;
+    this.#muestraUsada = null;
+    this.#cliente = new ClienteServicio(this.#urlServidor);
     const respuestas = await Promise.all([this.#cliente.obtenerConfiguracion(), this.#cliente.obtenerTipos(),
       this.#cliente.obtenerJerarquia()]);
     this.#servidor = respuestas[0];
@@ -85,8 +99,36 @@ export class Laboratorio {
     if (!this.#servidor.deduplicarEventos) {
       duplicados = "no se juntan";
     }
-    Laboratorio.#elemento("fuente").textContent = "Datos: " + this.#servidor.origenDatos + " · umbral " +
-      this.#servidor.umbralPorDefecto + " · máximo " + this.#servidor.maxNodos + " nodos · los eventos repetidos " + duplicados;
+    // Lo que el servidor dice de cómo deriva las relaciones (límites y credibilidad simulada).
+    this.#datosDeLaBase = await this.#cliente.obtenerMuestra(1, 1);
+    const limites = this.#datosDeLaBase.limites;
+    let credibilidad = "";
+    if (this.#datosDeLaBase.credibilidadSimulada === true) {
+      credibilidad = " · con credibilidad simulada (y registros falsos)";
+    }
+    Laboratorio.#elemento("fuente").textContent = "Servidor " + this.#urlServidor + " · datos: " + this.#servidor.origenDatos +
+      credibilidad + " · umbral " + this.#servidor.umbralPorDefecto + " · máximo " + this.#servidor.maxNodos +
+      " nodos · los eventos repetidos " + duplicados + " · maxParticipantesIntermediario " +
+      limites.maxParticipantesIntermediario + " · maxParticipantesEvidencia " + limites.maxParticipantesEvidencia +
+      " (por encima, solo se ignoran las coincidencias)";
+  }
+
+  /** El texto de los datos para el informe: el origen y si llevan credibilidad simulada. */
+  #textoDatos() {
+    if (this.#servidor === null) {
+      return "sin servidor";
+    }
+    let texto = this.#servidor.origenDatos + " (servidor " + this.#urlServidor + ")";
+    if (this.#datosDeLaBase !== null && this.#datosDeLaBase.credibilidadSimulada === true) {
+      texto = texto + ", con credibilidad simulada y registros falsos";
+    } else if (this.#servidor.origenDatos === Laboratorio.ORIGEN_GRANDE) {
+      texto = texto + ", sin credibilidad simulada";
+    }
+    if (this.#datosDeLaBase !== null) {
+      texto = texto + "; maxParticipantesIntermediario " + this.#datosDeLaBase.limites.maxParticipantesIntermediario +
+        ", maxParticipantesEvidencia " + this.#datosDeLaBase.limites.maxParticipantesEvidencia;
+    }
+    return texto;
   }
 
   // ───────────── Botones y pestañas ─────────────
@@ -118,9 +160,48 @@ export class Laboratorio {
       const texto = JSON.stringify(Laboratorio.#leerConfiguracion("configuracionOtra"), null, 2) + "\n";
       Laboratorio.#descargar("relevancia.json", texto, "application/json");
     });
-    this.#alPulsar("botonInforme", function () {
-      Laboratorio.#descargar("informe_laboratorio.md", laboratorio.#informe(), "text/markdown");
+    this.#alPulsar("botonInforme", async function () {
+      await laboratorio.#descargarInforme();
     });
+    Laboratorio.#elemento("servidorDatos").addEventListener("change", async function () {
+      laboratorio.#urlServidor = Laboratorio.#elemento("servidorDatos").value;
+      Laboratorio.#elemento("fuente").textContent = "Conectando con " + laboratorio.#urlServidor + "…";
+      Laboratorio.#pintar("resultadoMedir", []);
+      Laboratorio.#pintar("resultadoMonotonia", []);
+      Laboratorio.#pintar("resultadoComparar", []);
+      Laboratorio.#pintar("resultadoTipos", []);
+      Laboratorio.#elemento("avisoMuestra").hidden = true;
+      try {
+        await laboratorio.#conectarConElServidor();
+        Laboratorio.#avisar("", false);
+      } catch (error) {
+        Laboratorio.#avisar(error.message + " (¿está arrancado el servidor de " + laboratorio.#urlServidor + "?)", true);
+      }
+    });
+  }
+
+  /**
+   * El informe lleva siempre la última medición y la monotonía. Si no se ha
+   * medido, se avisa y se ofrece medir antes; la monotonía, si falta, se
+   * comprueba. Las propiedades se comprueban al abrir la página.
+   */
+  async #descargarInforme() {
+    if (this.#medicion === null) {
+      if (this.#servidor === null) {
+        throw new Error("No se ha medido y no hay servidor: el informe saldría sin medición.");
+      }
+      const medir = window.confirm("Todavía no se ha medido con estos datos. ¿Medir ahora (y comprobar la monotonía) " +
+        "antes de descargar el informe?");
+      if (!medir) {
+        Laboratorio.#avisar("No se ha descargado: el informe tiene que llevar la medición.", true);
+        return;
+      }
+      await this.#medir();
+    }
+    if (this.#monotonia === null) {
+      await this.#comprobarMonotonia();
+    }
+    Laboratorio.#descargar("informe_laboratorio.md", this.#informe(), "text/markdown");
   }
 
   /** Hace algo al pulsar un botón, de uno en uno y avisando si falla. */
@@ -171,13 +252,13 @@ export class Laboratorio {
     const filas = [];
     for (let i = 0; i < resultado.fallos.length; i++) {
       const fallo = resultado.fallos[i];
-      filas.push({ celdas: [fallo.clave, String(fallo.rho), String(fallo.delta), fallo.detalle], clase: "fila-mal" });
+      filas.push({ celdas: [fallo.clave, String(fallo.lambda), String(fallo.delta), fallo.detalle], clase: "fila-mal" });
     }
-    let titulo = "Robustez: " + resultado.combinaciones + " combinaciones de ρ (λ) y δ, " + filas.length + " fallos";
+    let titulo = "Robustez: " + resultado.combinaciones + " combinaciones de λ y δ, " + filas.length + " fallos";
     if (filas.length === 0) {
-      titulo = "Robustez: todas se cumplen en las " + resultado.combinaciones + " combinaciones de ρ (λ) y δ";
+      titulo = "Robustez: todas se cumplen en las " + resultado.combinaciones + " combinaciones de λ y δ";
     }
-    Laboratorio.#pintar("resultadoRobustez", [Laboratorio.#tabla(titulo, ["Propiedad", "ρ", "δ", "Detalle"], filas)]);
+    Laboratorio.#pintar("resultadoRobustez", [Laboratorio.#tabla(titulo, ["Propiedad", "λ", "δ", "Detalle"], filas)]);
   }
 
   #crearPropiedades(idConfiguracion) {
@@ -242,19 +323,34 @@ export class Laboratorio {
     const seccion = crear("section", { clase: "laboratorio-tabla" }, [crear("h3", { texto: "Por qué entran" }, [])]);
     for (let i = 0; i < this.#medicion.filas.length; i++) {
       const fila = this.#medicion.filas[i];
-      if (fila.entran.length > 0) {
-        const desplegable = crear("details", { clase: "laboratorio-desplegable" },
-          [crear("summary", { texto: fila.nombre + " (" + fila.entran.length + ")" }, [])]);
+      if (fila.entran.length > 0 || fila.fuera.length > 0) {
+        let resumen = fila.nombre + " (" + fila.entran.length + ")";
+        if (fila.fuera.length > 0) {
+          resumen = resumen + " · fuera: " + fila.fuera.length;
+        }
+        const desplegable = crear("details", { clase: "laboratorio-desplegable" }, [crear("summary", { texto: resumen }, [])]);
         // La tabla se crea al abrirlo: todas juntas serían miles de filas.
         desplegable.addEventListener("toggle", function () {
           if (desplegable.open && desplegable.childNodes.length === 1) {
             desplegable.appendChild(Laboratorio.#tablaEntran(fila));
+            if (fila.fuera.length > 0) {
+              desplegable.appendChild(Laboratorio.#tablaFuera(fila));
+            }
           }
         });
         seccion.appendChild(desplegable);
       }
     }
     return seccion;
+  }
+
+  /** Los que se quedan fuera de una medida (maestros, alumnos): su S, su puesto y si la central llena el máximo. */
+  static #tablaFuera(fila) {
+    const filas = [];
+    for (let i = 0; i < fila.fuera.length && i < Laboratorio.MAX_ENTRAN; i++) {
+      filas.push({ celdas: InformeLaboratorio.celdasFuera(fila.fuera[i]), clase: "" });
+    }
+    return Laboratorio.#tabla("Los que se quedan fuera, de más a menos S", InformeLaboratorio.COLUMNAS_FUERA, filas);
   }
 
   static #tablaEntran(fila) {
@@ -364,11 +460,14 @@ export class Laboratorio {
   }
 
   #informe() {
-    let origenDatos = "sin servidor";
+    const origenDatos = this.#textoDatos();
     let umbral = "–";
     if (this.#servidor !== null) {
-      origenDatos = this.#servidor.origenDatos;
       umbral = this.#servidor.umbralPorDefecto;
+    }
+    const configuracion = Laboratorio.#leerConfiguracion("configuracionUna");
+    if (typeof configuracion.umbral === "number") {
+      umbral = configuracion.umbral;
     }
     let semilla = "–";
     if (this.#muestraUsada !== null) {
@@ -376,7 +475,7 @@ export class Laboratorio {
     }
     return InformeLaboratorio.crear({
       fecha: new Date().toLocaleString("es-ES"), origenDatos: origenDatos, muestra: this.#muestraUsada, semilla: semilla,
-      umbral: umbral, configuracion: Laboratorio.#leerConfiguracion("configuracionUna"), propiedades: this.#propiedades,
+      umbral: umbral, configuracion: configuracion, propiedades: this.#propiedades,
       robustez: this.#robustez, medicion: this.#medicion, monotonia: this.#monotonia, comparacion: this.#comparacion
     });
   }

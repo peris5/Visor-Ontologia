@@ -277,6 +277,11 @@ export class PanelInformacion extends ComponenteUI {
       PanelInformacion.#anadirDato(datos, "Por qué", resultado.getTextoExplicacion());
     }
     PanelInformacion.#anadirDato(datos, "Evidencia propia", PanelInformacion.#enPorcentaje(resultado.getEvidenciaPropia()));
+    // E8: si parte de lo que lo une son datos poco creíbles, se dice.
+    if (resultado.getCredibilidad() < 0.99) {
+      PanelInformacion.#anadirDato(datos, "Credibilidad de lo que lo une",
+        resultado.getCredibilidad().toFixed(2).replace(".", ","));
+    }
     if (resultado.esDeducido()) {
       const padres = resultado.getPadres();
       for (let i = 0; i < padres.length; i++) {

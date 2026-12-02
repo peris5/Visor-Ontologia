@@ -1,24 +1,43 @@
 @startuml clases_datos
-' Paquete datos (cliente).
+' Paquete datos (cliente), v5. RepositorioVecindario es la caché de
+' relaciones del navegador («CacheRelaciones» en el texto). Usa dos clases
+' de logica (PaletaColores y NormalizadorCredibilidad): es el ciclo
+' logica <-> datos del diagrama de paquetes.
 !include estilo.iuml
 
 class ClienteServicio {
+  - {static} MAX_IDS_POR_PETICION = 200
   + obtenerConfiguracion()
   + obtenerNombres()
   + obtenerTipos()
-  + obtenerVecindario(id, umbral)
+  + obtenerJerarquia()
+  + obtenerRelaciones(ids)
   + obtenerDetalle(id)
+  + obtenerMuestra(n, semilla)
 }
 interface RepositorioDatos <<interface>> {
   + obtenerEntidad(id)
   + obtenerRelaciones(id)
 }
 class RepositorioVecindario {
-  - relacionesPorEntidad
+  - relacionesPorEntidad, completas
+  + incorporar(respuesta)
+  + tieneCompletas(id)
+  + relacionesDe(id)
+  + entidad(id)
 }
 class FabricaEntidades {
   + {static} crearDesdeNeo4j(...)
 }
+class "NormalizadorCredibilidad\n<i>(logica)</i>" as NormalizadorCredibilidad {
+  + normalizar(valor)
+}
+class "PaletaColores\n<i>(logica)</i>" as PaletaColores {
+  + {static} asignar(ids)
+}
 RepositorioDatos <|.. RepositorioVecindario
 RepositorioVecindario ..> FabricaEntidades
+RepositorioVecindario *-- NormalizadorCredibilidad
+RepositorioVecindario ..> PaletaColores
+ClienteServicio ..> FabricaEntidades
 @enduml

@@ -1,0 +1,41 @@
+BD simulada (semilla 7): 25657 entidades, 31783 intermediarios, 850748 parejas derivadas, 894699 pruebas; 24 intermediarios ignorados por pasar de 200 entidades (4405 ms)
+  {"Creator":2000,"Person":1500,"Organization":143,"HeritageItem":22014}
+
+=== 1. Configuración actual (V3 tal cual) ===
+Tiempo por entidad central (cálculo rápido): mediana 31.62 ms, p95 103.35 ms, máx 1192.72 ms
+Nodos directos: mediana 23, p95 125, máx 292
+Candidatos: mediana 3620, máx 8805
+Nodos con S ≥ 0,3: mediana 16, p95 117, máx 286; llenan el máximo de 150: 10 de 325; corte de los 150 en un empate: 5
+Composición de lo dibujado: Creator 23.2 % Person 2.9 % Organization 4.6 % HeritageItem 69.2 %
+Maestros dentro 98.5 % de 263 (fuera por el máximo: 4); S mediana 0.95, mínima 0.65
+Alumnos dentro 60.9 % de 765 (fuera por el máximo: 299)
+Obras propias dentro 96.2 % de 5829
+Obras del maestro de su época dentro 0.6 % de 10300; S mediana 0.18, p90 0.23
+   diagnóstico: grado del maestro mediana 996, penalización h mediana 0.36, fuerza de la mentoría mediana 0.95
+Obras del maestro muy posteriores dentro 0.1 %; S mediana 0.05
+Obras de amigos dentro 0.0 % de 6340; S p99 0.07
+Cónyuges no artistas de amigos dentro 0.0 % de 48; S máx 0.03
+Compañeros de academia sin otro vínculo dentro 0.0 % de 157309; S máx 0.24
+Obras ajenas expuestas con las suyas dentro 0.4 % de 63352; S p99 0.23
+   ejemplo: C0995 → H17436 de C1545: S=0.31 R=0.31 C=1.00 vía H10966(HeritageItem) H10967(HeritageItem) H11041(HeritageItem) G39(Organization) H17448(HeritageItem) H02797(HeritageItem) H02807(HeritageItem) H02800(HeritageItem) 
+   ejemplo: C0995 → H17448 de C1545: S=0.31 R=0.31 C=1.00 vía H10966(HeritageItem) H10967(HeritageItem) H11041(HeritageItem) G39(Organization) H17436(HeritageItem) H02797(HeritageItem) H02807(HeritageItem) H02800(HeritageItem) 
+   ejemplo: C0995 → H02797 de C0258: S=0.32 R=0.32 C=1.00 vía H10966(HeritageItem) H10967(HeritageItem) H11011(HeritageItem) H11041(HeritageItem) H11044(HeritageItem) C1553(Creator) G39(Organization) H17436(HeritageItem) H17448(HeritageItem) H02807(HeritageItem) H02800(HeritageItem) 
+Cónyuge propio: S mediana 0.32, mínima 0.30
+Personas unidas solo por coincidencias: 63957; dentro 0.3 %; S p99 0.19, máx 0.57
+Personas no creadoras como central: nodos dibujados mediana 1; sin ningún nodo 7 de 40; con menos de 3: 30
+Tiempo del cálculo original (60 centrales, caché ya caliente): mediana 279.45 ms, máx 4449.92 ms
+
+=== 2. Experimentos ===
+Config.            Maestros  Alumnos  Obra maestro época (S med.)  Obra maestro tardía  Obra amigo  Obra coexpuesta  Solo coincid.  % obras subgrafo  Personas desplazadas  
+Actual             98.5 %    60.9 %   0.6 % (0.18)                 0.1 %                0.0 %       0.4 %            0.3 %          58.4 %            392                   
+E1 hub por tipo    98.5 %    60.5 %   27.7 % (0.26)                0.1 %                0.0 %       0.6 %            0.5 %          66.7 %            463                   
+E2 p = personas    98.5 %    61.0 %   0.6 % (0.18)                 0.1 %                0.0 %       0.7 %            1.0 %          54.5 %            401                   
+E3 cuota obras 50  100.0 %   100.0 %  0.5 % (0.18)                 0.0 %                0.0 %       0.4 %            0.3 %          57.1 %            0                     
+E1+E2+E3           100.0 %   100.0 %  25.0 % (0.27)                0.0 %                0.2 %       1.2 %            1.5 %          62.5 %            14                    
+E1+E2+E3+E4        100.0 %   100.0 %  22.9 % (0.26)                0.0 %                0.0 %       0.7 %            1.1 %          62.5 %            4                     
+E1+E2+E3+E4: obras de amigos S p99 0.25; cónyuges de amigos dentro 0.0 %; academia dentro 0.1 %; obras coexpuestas S p99 0.28; solo coincidencias S máx 0.82; obras propias dentro 70.9 %
+E1+E2+E3: obras de amigos S p99 0.26; cónyuges de amigos dentro 0.0 %; academia dentro 0.1 %; personas no creadoras sin nodos 6; solo coincidencias S máx 0.85
+
+=== 3. Monotonía con datos grandes: añadir una relación nunca baja a nadie ===
+Sin penalización por grado: 60 relaciones añadidas, 222233 valores comparados, 0 bajadas
+Con penalización por grado (la excepción prevista): 60 relaciones añadidas, 77 bajadas, la mayor de 2.46e-4

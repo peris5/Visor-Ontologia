@@ -16,9 +16,9 @@
   "tiposEquivalentes": { "STUDENT_OF": "Mentorship", "Apprenticeship": "Mentorship" },
   "rolesPorDireccion": { "STUDENT_OF": { "origen": "aprendiz", "destino": "maestro" } },
   "betaParticipantes": 1,
-  "factorTiempoMinimo": 0.5,
+  "factorTiempoMinimo": 1,
   "tauTiempoAnios": 25,
-  "factorTiempoSinFecha": 0.9,
+  "factorTiempoSinFecha": 1,
   "tiposSinTiempo": ["Creation", "Mentorship", "Related"],
   "tablaTransferencia": {
     "Mentorship:maestro>Creation": 0.8, "Mentorship:aprendiz>Creation": 0.5,
@@ -32,7 +32,7 @@
   "factorEntidad": { "Creator": 1.0, "HeritageItem": 1.0, "Organization": 0.8, "Person": 0.6 },
   "tiposCoincidencia": ["Exposition", "Work", "Wedding", "Event"],
   "probabilidadCoincidencia": 0.4,
-  "rho": 0.5,
+  "lambda": 0.5,
   "delta": 0.7,
   "gradoReferencia": 10,
   "paresTemporales": {
@@ -51,6 +51,9 @@
   "cuotasPorClase": { "OBRA_DE_ARTE": 50 },
   "topeCoincidencia": 0.2,
   "lugarSinReparto": true,
+  "usarCredibilidad": true,
+  "credibilidadPorDefecto": 1,
+  "desempateRelaciones": true,
   "mostrarDeducidosPorDefecto": true,
   "opacidadMinima": 0.25
 }

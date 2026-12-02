@@ -1,0 +1,47 @@
+@startuml clases_logica_relevancia
+' Paquete logica (cliente), parte 1b: las piezas de la medida de
+' relevancia v5 (las crea y conecta FabricaRelevancia).
+!include estilo.iuml
+
+class RelevanciaNodosTresCapas {
+  + calcular(central, cache)
+}
+class CalculadorEvidencia {
+  + calcular(a, b, relaciones) : F, F°, C
+  + credibilidadDe(relacion) : κ
+}
+class PropagacionDesdeDirectos {
+  + calcular(central, D, evidencias)
+}
+class RelevanciaCompuesta {
+  + calcularRelevanciaRelacion(r, rol)
+}
+class RepartoParticipantes {
+  + getFactor(relacion) : ψ
+}
+class NormalizadorRoles
+class TablaTransferencia {
+  + getTransmision(tramo1, tramo2, sinK)
+  + getFactorEntidad(entidad) : φ
+}
+class CompatibilidadTemporal {
+  + getFactor(tipo1, tramo2) : τ
+}
+class PenalizacionGrado {
+  + getFactor(entidad, tipo) : η
+}
+class EquivalenciasTipos
+
+RelevanciaNodosTresCapas --> CalculadorEvidencia
+RelevanciaNodosTresCapas --> PropagacionDesdeDirectos
+PropagacionDesdeDirectos --> TablaTransferencia
+PropagacionDesdeDirectos --> PenalizacionGrado
+CalculadorEvidencia --> RelevanciaCompuesta
+CalculadorEvidencia *-- NormalizadorRoles
+CalculadorEvidencia --> TablaTransferencia
+TablaTransferencia --> CompatibilidadTemporal
+RelevanciaCompuesta *-- RepartoParticipantes
+RelevanciaCompuesta --> EquivalenciasTipos
+TablaTransferencia --> EquivalenciasTipos
+PenalizacionGrado --> EquivalenciasTipos
+@enduml

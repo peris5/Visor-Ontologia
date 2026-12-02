@@ -1,5 +1,5 @@
 @startuml clases_modelo
-' Paquete modelo (cliente).
+' Paquete modelo (cliente), v5.
 !include estilo.iuml
 
 abstract class Entidad {
@@ -12,35 +12,66 @@ class Organizacion
 class ObraDeArte
 
 class Relacion {
-  - valor, relevancia
-  - idIntermedio, roles
-  + getOtroExtremo(e)
+  - idIntermedio, roles, periodo, lugar, fecha
+  - participantes, participantesPorClase, via
+  - dibujable, relevancia
+  - credibilidad, credibilidadParticipacion
+  + getRol(entidad)
+  + getCredibilidad()
+  + getOtroExtremo(entidad)
 }
 class TipoRelacion {
   - nombre, color, padres
 }
+class EvidenciaPareja {
+  - fuerza, fuerzaSinCredibilidad, certeza
+  - tipos, tipoPrincipal, declarada
+  + getFuerza()
+  + getCerteza()
+}
+class ResultadoRelevanciaNodo {
+  - fuerza (R), fuerzaSinCredibilidad (R°)
+  - certeza (C), relevancia (S)
+  - origen, padres, transmisiones
+  + getCredibilidad() : K
+  + getOpacidad(min)
+  + getTextoExplicacion()
+}
+enum OrigenRelevancia <<enumeration>> {
+  DECLARADA
+  COINCIDENCIAS
+  DEDUCIDA
+}
 class Subgrafo {
-  - umbral
+  - umbral, muelles
   + agregarNodo(n)
   + agregarRelacion(r)
+  + getEvidencia(a, b)
 }
 class NodoRelevante {
-  - relevancia, nivel
-  - centralidad
+  - relevancia, nivel, centralidad
 }
 class DetalleEntidad
 class Evento
 class Imagen
 class FuenteExterna
+class Periodo
 
 Entidad <|-- Persona
 Entidad <|-- Organizacion
 Entidad <|-- ObraDeArte
 Relacion --> "2" Entidad
 Relacion --> "1" TipoRelacion
+Relacion --> "0..1" Periodo
+EvidenciaPareja --> "2" Entidad
+EvidenciaPareja o-- "1..*" Relacion
+ResultadoRelevanciaNodo --> "1" Entidad
+ResultadoRelevanciaNodo --> "1" OrigenRelevancia
 Subgrafo o-- "1..*" NodoRelevante
 Subgrafo o-- "*" Relacion
+Subgrafo o-- "*" EvidenciaPareja
 NodoRelevante --> "1" Entidad
+NodoRelevante --> "0..1" ResultadoRelevanciaNodo
 DetalleEntidad *-- "*" Evento
 DetalleEntidad *-- "*" Imagen
 DetalleEntidad *-- "*" FuenteExterna

@@ -1,40 +1,44 @@
 @startuml sec_explorar_servidor
-' Operación: explorar una entidad (servidor, incremento 4).
-' RepositorioNeo4j y AlmacenRelevanciasNeo4j son las clases previstas.
+' Operación: explorar una entidad (servidor, v5). Atiende cada tanda de
+' POST /api/relaciones. Hoy el repositorio es RepositorioSimulado; en el
+' incremento 4, RepositorioNeo4j (previsto) leerá los intermediarios con la
+' consulta del listado y usará el mismo ProyectorRelaciones.
 !include estilo.iuml
 participant ":app" as API
 participant ":Cache\nRespuestas" as CACHE
-participant ":Repositorio\nNeo4j" as REPO
-participant ":Asignador\nRelevancia" as ASIG
-participant ":Relevancia\nPorTipo" as EST
-database "Neo4j" as BD
+participant ":Repositorio\nDatos" as REPO
+participant ":Proyector\nRelaciones" as PROY
+participant ":Normalizador\nCredibilidad" as NC
+database "Neo4j\n(previsto)" as BD
 
-[-> API : GET /api/vecindario
+[-> API : POST /api/relaciones {ids}
 activate API
-API -> CACHE : obtener(clave, preparar)
-activate CACHE
-opt no está en la caché
-  CACHE -> REPO : obtener_vecindario(id, u, max)
-  activate REPO
-  loop cada nivel (anchura)
-    REPO -> BD : intermediarios y participantes
-    loop cada intermediario nuevo
-      REPO -> ASIG : obtener(id_i, tipo)
-      activate ASIG
-      ASIG -> BD : leer relevancia
-      alt falta o versión antigua
-        ASIG -> EST : calcular_relevancia(tipo)
-        ASIG -> BD : guardar (SET condicional)
-      end
-      ASIG --> REPO : valor
-      deactivate ASIG
+loop cada id de la petición
+  API -> CACHE : obtener("relaciones|" + id, preparar)
+  activate CACHE
+  opt no está o ha caducado
+    CACHE -> REPO : obtener_relaciones([id])
+    activate REPO
+    REPO -> BD : intermediarios, participantes,\nfuentes (solo lectura)
+    REPO -> PROY : relaciones_de(id)
+    activate PROY
+    loop cada intermediario de id
+      PROY -> PROY : ~__id_principal(i)
+      note right : eventos duplicados ya juntados\n(tipo, lugar, fecha con día)
+      PROY -> NC : leer(propiedades)
+      NC --> PROY : κ del intermediario,\nde las participaciones o de la fuente
+      PROY -> PROY : ~__parejas_de(datos, id)
+      note right : > maxParticipantesEvidencia:\nsolo las parejas con el lugar
     end
+    PROY --> REPO : relaciones derivadas
+    deactivate PROY
+    REPO --> CACHE : entidades y relaciones
+    deactivate REPO
   end
-  REPO --> CACHE : Vecindario
-  deactivate REPO
+  CACHE --> API : relaciones de id
+  deactivate CACHE
 end
-CACHE --> API : JSON
-deactivate CACHE
+API -> API : juntar sin repetir
 [<-- API : 200 JSON
 deactivate API
 @enduml

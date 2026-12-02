@@ -55,6 +55,18 @@ import { OrigenRelevancia } from '../modelo/OrigenRelevancia.js';
  * tensión le quita corriente, así que añadir una relación podía BAJAR a
  * alguien. Un «o» de probabilidades solo suma.
  *
+ * CREDIBILIDAD (E8). Todo se calcula DOS VECES: con las fuerzas con
+ * credibilidad (F y F_t, ver CalculadorEvidencia) sale R; con las fuerzas
+ * como si todo fuera cierto (F° y F°_t) sale R°. La certeza C no cambia.
+ *
+ *   S = R · C (como siempre)      K = R / R° (1 si R° = 0)
+ *
+ * K es la parte de la fuerza que viene de datos creíbles: con la mentoría
+ * de Ana y Joaquín de credibilidad 0,3, K(Joaquín) = 0,3. No cambia S, que
+ * ya lleva la credibilidad dentro; se usa para la opacidad del nodo
+ * (opacidadMinima + (1 − opacidadMinima) · C · K) y para avisar en el panel.
+ * Con usarCredibilidad = false, R = R° y K = 1: idéntico a la v4.
+ *
  * RECORRIENDO VECINOS. calcular recorre, para cada directo Y, sus vecinos X,
  * y acumula 1 − aportación en un mapa por nodo. No cruza todos los
  * candidatos con todos los directos: la mayoría de esos cruces no tienen
@@ -102,8 +114,8 @@ export class PropagacionDesdeDirectos {
     const acumulado = new Map();
     for (const [idX, propia] of deLaCentral) {
       const inicial = this.#inicial(propia);
-      acumulado.set(idX, { entidad: propia.getHacia(), restoR: 1 - inicial.fuerza, restoC: 1 - inicial.certeza,
-        aportaciones: [] });
+      acumulado.set(idX, { entidad: propia.getHacia(), restoR: 1 - inicial.fuerza, restoRSin: 1 - inicial.fuerzaSin,
+        restoC: 1 - inicial.certeza, aportaciones: [] });
     }
     for (let i = 0; i < directos.length; i++) {
       const y = directos[i];
@@ -111,11 +123,12 @@ export class PropagacionDesdeDirectos {
       for (const [idX, segundoTramo] of PropagacionDesdeDirectos.#vecinosDe(evidencias, y)) {
         if (idX !== central.getId()) {
           if (!acumulado.has(idX)) {
-            acumulado.set(idX, { entidad: segundoTramo.getHacia(), restoR: 1, restoC: 1, aportaciones: [] });
+            acumulado.set(idX, { entidad: segundoTramo.getHacia(), restoR: 1, restoRSin: 1, restoC: 1, aportaciones: [] });
           }
           const nodo = acumulado.get(idX);
           const aportacion = this.aportacion(primerTramo, segundoTramo);
           nodo.restoR = nodo.restoR * (1 - aportacion.fuerza);
+          nodo.restoRSin = nodo.restoRSin * (1 - aportacion.fuerzaSin);
           nodo.restoC = nodo.restoC * (1 - aportacion.certeza);
           nodo.aportaciones.push({ padre: y, fuerza: aportacion.fuerza });
         }
@@ -144,13 +157,16 @@ export class PropagacionDesdeDirectos {
     const acumulado = new Map();
     for (const [idX, x] of candidatos) {
       let r0 = 0;
+      let r0Sin = 0;
       let c0 = 0;
       if (deLaCentral.has(idX)) {
         const inicial = this.#inicial(deLaCentral.get(idX));
         r0 = inicial.fuerza;
+        r0Sin = inicial.fuerzaSin;
         c0 = inicial.certeza;
       }
       let productoR = 1;
+      let productoRSin = 1;
       let productoC = 1;
       const aportaciones = [];
       for (let i = 0; i < directos.length; i++) {
@@ -159,12 +175,13 @@ export class PropagacionDesdeDirectos {
         if (y.getId() !== idX && vecinosDeY.has(idX)) {
           const aportacion = this.aportacion(deLaCentral.get(y.getId()), vecinosDeY.get(idX));
           productoR = productoR * (1 - aportacion.fuerza);
+          productoRSin = productoRSin * (1 - aportacion.fuerzaSin);
           productoC = productoC * (1 - aportacion.certeza);
           aportaciones.push({ padre: y, fuerza: aportacion.fuerza });
         }
       }
-      acumulado.set(idX, { entidad: x, restoR: (1 - r0) * productoR, restoC: (1 - c0) * productoC,
-        aportaciones: aportaciones });
+      acumulado.set(idX, { entidad: x, restoR: (1 - r0) * productoR, restoRSin: (1 - r0Sin) * productoRSin,
+        restoC: (1 - c0) * productoC, aportaciones: aportaciones });
     }
     return this.#empaquetar(directos, deLaCentral, acumulado);
   }
@@ -174,21 +191,26 @@ export class PropagacionDesdeDirectos {
    *
    * @param {EvidenciaPareja} primerTramo - Y visto desde la central.
    * @param {EvidenciaPareja} segundoTramo - X visto desde Y.
-   * @returns {Object} { fuerza: fE(Y) · Tr · F(Y,X) · fE(X) · h(Y, t), certeza: C(c,Y) · C(Y,X) · δ }
+   * @returns {Object} { fuerza: fE(Y) · Tr · F(Y,X) · fE(X) · h(Y, t), fuerzaSin: lo mismo con Tr° y F°
+   *   (como si todo fuera cierto), certeza: C(c,Y) · C(Y,X) · δ }
    */
   aportacion(primerTramo, segundoTramo) {
     const y = segundoTramo.getDesde();
+    const comun = this.#tabla.getFactorEntidad(y) * this.#tabla.getFactorEntidad(segundoTramo.getHacia()) *
+      this.#penalizacion.getFactor(y, segundoTramo.getTipoPrincipal());
     return {
-      fuerza: this.#tabla.getFactorEntidad(y) * this.#tabla.getTransmision(primerTramo, segundoTramo) *
-        segundoTramo.getFuerza() * this.#tabla.getFactorEntidad(segundoTramo.getHacia()) *
-        this.#penalizacion.getFactor(y, segundoTramo.getTipoPrincipal()),
+      fuerza: comun * this.#tabla.getTransmision(primerTramo, segundoTramo) * segundoTramo.getFuerza(),
+      fuerzaSin: comun * this.#tabla.getTransmision(primerTramo, segundoTramo, true) *
+        segundoTramo.getFuerzaSinCredibilidad(),
       certeza: primerTramo.getCerteza() * segundoTramo.getCerteza() * this.#delta
     };
   }
 
-  /** R₀ y C₀ de un vecino de la central. */
+  /** R₀, R₀° y C₀ de un vecino de la central. */
   #inicial(propia) {
-    return { fuerza: propia.getFuerza() * this.#tabla.getFactorEntidad(propia.getHacia()), certeza: propia.getCerteza() };
+    const factor = this.#tabla.getFactorEntidad(propia.getHacia());
+    return { fuerza: propia.getFuerza() * factor, fuerzaSin: propia.getFuerzaSinCredibilidad() * factor,
+      certeza: propia.getCerteza() };
   }
 
   /**
@@ -203,7 +225,8 @@ export class PropagacionDesdeDirectos {
     const resultados = new Map();
     for (const [idX, nodo] of acumulado) {
       const fuerza = 1 - nodo.restoR;
-      if (fuerza > 0) {
+      const fuerzaSin = 1 - nodo.restoRSin;
+      if (fuerza > 0 || fuerzaSin > 0) {
         nodo.aportaciones.sort(PropagacionDesdeDirectos.#compararAportaciones);
         const padres = [];
         const transmisiones = new Map();
@@ -224,7 +247,8 @@ export class PropagacionDesdeDirectos {
           }
         }
         resultados.set(idX, new ResultadoRelevanciaNodo({
-          entidad: nodo.entidad, fuerza: fuerza, certeza: 1 - nodo.restoC, origen: origen, explicacion: [],
+          entidad: nodo.entidad, fuerza: fuerza, fuerzaSinCredibilidad: fuerzaSin, certeza: 1 - nodo.restoC,
+          origen: origen, explicacion: [],
           padres: padres, evidenciaPropia: evidenciaPropia, transmisiones: transmisiones
         }));
       }

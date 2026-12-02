@@ -125,9 +125,10 @@ export class TablaTransferencia {
    *
    * @param {EvidenciaPareja} primerTramo - P visto desde la central.
    * @param {EvidenciaPareja} segundoTramo - Z visto desde P.
+   * @param {boolean} sinCredibilidad - opcional: true para la de R° (con las fuerzas F°_t, como si todo fuera cierto).
    * @returns {number} entre 0 y 1.
    */
-  getTransmision(primerTramo, segundoTramo) {
+  getTransmision(primerTramo, segundoTramo, sinCredibilidad) {
     const tipos = primerTramo.getTipos();
     const tipo2 = segundoTramo.getTipoPrincipal();
     let producto = 1;
@@ -136,7 +137,11 @@ export class TablaTransferencia {
       if (this.#temporal !== null) {
         tau = this.#temporal.getFactor(tipos[i], segundoTramo);
       }
-      producto = producto * (1 - tipos[i].fuerza * this.getT(tipos[i].tipo, tipos[i].rol, tipo2) * tau);
+      let fuerza = tipos[i].fuerza;
+      if (sinCredibilidad === true) {
+        fuerza = tipos[i].fuerzaSinCredibilidad;
+      }
+      producto = producto * (1 - fuerza * this.getT(tipos[i].tipo, tipos[i].rol, tipo2) * tau);
     }
     return 1 - producto;
   }

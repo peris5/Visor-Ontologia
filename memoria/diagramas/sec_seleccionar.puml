@@ -1,5 +1,5 @@
 @startuml sec_seleccionar
-' Operación: seleccionar un nodo o una relación.
+' Operación: seleccionar un nodo o una relación (v5).
 !include estilo.iuml
 actor Usuario
 participant ":Selector\nInteraccion" as SEL
@@ -10,22 +10,26 @@ participant ":Gestor\nSubgrafos" as GES
 
 Usuario -> SEL : clic
 activate SEL
-SEL -> SEL : ~#detectarObjeto()
+SEL -> SEL : ~#detectarObjeto(evento)
+note right : desplazamiento > 5 px:\nes un giro, no selecciona
 alt nodo
   SEL -> CTRL : seleccionarNodo(nodo)
   activate CTRL
   CTRL -> ESC : resaltarNodo(id)
-  CTRL -> UI : mostrarEntidad(entidad)
+  CTRL -> UI : mostrarEntidad(entidad, nodo, subgrafo)
+  note right of UI : S, R, C, origen, por qué\ny, si K < 0,99, la credibilidad
   CTRL -> GES : obtenerDetalle(id)
   GES --> CTRL : detalle
   opt sigue seleccionada
-    CTRL -> UI : mostrarDetalle(detalle)
+    CTRL -> UI : mostrarDetalle(id, detalle)
   end
   deactivate CTRL
 else relación
   SEL -> CTRL : seleccionarRelacion(r)
+  activate CTRL
   CTRL -> ESC : resaltarRelacion(id)
-  CTRL -> UI : mostrarRelacion(r)
+  CTRL -> UI : mostrarRelacion(r, subgrafo)
+  deactivate CTRL
 end
 deactivate SEL
 @enduml

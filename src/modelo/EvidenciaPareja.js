@@ -8,16 +8,22 @@ import { Entidad } from './Entidad.js';
  * yo para él).
  *
  *  - desde, hacia: la entidad que mira y la otra.
- *  - fuerza (F): cuánto importaría la otra si la relación fuera segura.
+ *  - fuerza (F): cuánto importaría la otra si la relación fuera segura,
+ *    contando cada prueba según su CREDIBILIDAD (E8: r·κ).
+ *  - fuerzaSinCredibilidad (F°): lo mismo como si todos los datos fueran
+ *    ciertos (κ = 1). Con ella se calcula R° y, de ahí, K = R / R°.
  *  - certeza (C): 1 si hay alguna relación declarada; si solo hay
  *    coincidencias, crece con el número de coincidencias y baja con el
  *    tamaño de cada evento.
  *  - valor: F × C.
- *  - tipos: TODOS los tipos de sus relaciones, cada uno con su fuerza, el
- *    rol (normalizado) del otro extremo en su prueba más fuerte y los años de
- *    todas sus pruebas (null en las que no tienen fecha):
- *    [{ tipo: TipoRelacion, rol: string|null, fuerza: number, periodos: ({ desde, hasta }|null)[] }].
- *  - tipoPrincipal: el tipo de mayor fuerza; rolPrincipal: su rol;
+ *  - tipos: TODOS los tipos de sus relaciones (un tipo equivalente cuenta como
+ *    aquel al que equivale, E10), cada uno con su fuerza (con κ y sin κ), el
+ *    rol (normalizado) del otro extremo en su prueba más fuerte, la
+ *    credibilidad de esa prueba y los años de todas sus pruebas (null en las
+ *    que no tienen fecha): [{ tipo: TipoRelacion, rol: string|null, fuerza,
+ *    fuerzaSinCredibilidad, credibilidad, periodos: ({ desde, hasta }|null)[] }].
+ *  - tipoPrincipal: el tipo de mayor fuerza sin credibilidad (así una mentoría
+ *    dudosa sigue siendo «la mentoría» para la tabla T); rolPrincipal: su rol;
  *    periodoPrincipal: los años de su prueba más fuerte ({ desde, hasta } o null).
  *  - declarada: ¿hay alguna relación declarada?
  *  - numeroEventos: cuántas de sus relaciones son coincidencias en eventos.
@@ -27,6 +33,7 @@ export class EvidenciaPareja {
   #desde;
   #hacia;
   #fuerza;
+  #fuerzaSinCredibilidad;
   #certeza;
   #tipos;
   #tipoPrincipal;
@@ -37,7 +44,8 @@ export class EvidenciaPareja {
   #relaciones;
 
   /**
-   * @param {Object} datos - { desde, hacia, fuerza, certeza, tipos,
+   * @param {Object} datos - { desde, hacia, fuerza, fuerzaSinCredibilidad (si no
+   *   se da, la fuerza), certeza, tipos,
    *   tipoPrincipal (TipoRelacion), rolPrincipal, periodoPrincipal,
    *   declarada, numeroEventos, relaciones }
    */
@@ -48,6 +56,10 @@ export class EvidenciaPareja {
     this.#desde = datos.desde;
     this.#hacia = datos.hacia;
     this.#fuerza = datos.fuerza;
+    this.#fuerzaSinCredibilidad = datos.fuerza;
+    if (typeof datos.fuerzaSinCredibilidad === "number") {
+      this.#fuerzaSinCredibilidad = datos.fuerzaSinCredibilidad;
+    }
     this.#certeza = datos.certeza;
     this.#tipos = [];
     if (Array.isArray(datos.tipos)) {
@@ -57,7 +69,16 @@ export class EvidenciaPareja {
         if (Array.isArray(tipo.periodos) && tipo.periodos.length > 0) {
           periodos = tipo.periodos;
         }
-        this.#tipos.push({ tipo: tipo.tipo, rol: tipo.rol, fuerza: tipo.fuerza, periodos: periodos });
+        let fuerzaSin = tipo.fuerza;
+        if (typeof tipo.fuerzaSinCredibilidad === "number") {
+          fuerzaSin = tipo.fuerzaSinCredibilidad;
+        }
+        let credibilidad = 1;
+        if (typeof tipo.credibilidad === "number") {
+          credibilidad = tipo.credibilidad;
+        }
+        this.#tipos.push({ tipo: tipo.tipo, rol: tipo.rol, fuerza: tipo.fuerza, fuerzaSinCredibilidad: fuerzaSin,
+          credibilidad: credibilidad, periodos: periodos });
       }
     }
     this.#tipoPrincipal = datos.tipoPrincipal;
@@ -95,6 +116,13 @@ export class EvidenciaPareja {
     return this.#fuerza;
   }
 
+  /**
+   * @returns {number} F°: la fuerza si todos los datos fueran ciertos.
+   */
+  getFuerzaSinCredibilidad() {
+    return this.#fuerzaSinCredibilidad;
+  }
+
   getCerteza() {
     return this.#certeza;
   }
@@ -107,13 +135,14 @@ export class EvidenciaPareja {
   }
 
   /**
-   * @returns {Object[]} copia de [{ tipo, rol, fuerza, periodos }], uno por tipo.
+   * @returns {Object[]} copia de [{ tipo, rol, fuerza, fuerzaSinCredibilidad, credibilidad, periodos }], uno por tipo.
    */
   getTipos() {
     const copia = [];
     for (let i = 0; i < this.#tipos.length; i++) {
       const tipo = this.#tipos[i];
-      copia.push({ tipo: tipo.tipo, rol: tipo.rol, fuerza: tipo.fuerza, periodos: tipo.periodos });
+      copia.push({ tipo: tipo.tipo, rol: tipo.rol, fuerza: tipo.fuerza, fuerzaSinCredibilidad: tipo.fuerzaSinCredibilidad,
+        credibilidad: tipo.credibilidad, periodos: tipo.periodos });
     }
     return copia;
   }

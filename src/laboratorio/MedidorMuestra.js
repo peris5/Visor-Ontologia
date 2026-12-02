@@ -38,12 +38,17 @@ export class MedidorMuestra {
 
   /**
    * @param {Object} muestra - la de /api/muestra: { ids, intermediariosIgnorados, eventosJuntados }.
-   * @param {Object} configuracion - la de public/relevancia.json.
+   * @param {Object} configuracion - la de public/relevancia.json. Si lleva «umbral» (solo
+   *   para el laboratorio), se mide con ese umbral y no con el del servidor.
    * @param {Function} alAvanzar - opcional: recibe cuántas van.
    * @returns {Promise<Object>} el resumen de MedidasRelevancia, con «tipos» (las tablas de AnalizadorTipos).
    */
   async medir(muestra, configuracion, alAvanzar) {
     const ids = muestra.ids;
+    let umbral = this.#umbral;
+    if (typeof configuracion.umbral === "number") {
+      umbral = configuracion.umbral;
+    }
     const piezas = FabricaRelevancia.crear(configuracion, this.#jerarquia);
     const medidas = new MedidasRelevancia(piezas, configuracion, this.#jerarquia, this.#maxNodos);
     const analizador = new AnalizadorTipos(piezas, configuracion, this.#jerarquia, this.#contexto.etiquetasEntidad);
@@ -55,7 +60,7 @@ export class MedidorMuestra {
         }
         gestor = this.crearGestor(piezas);
       }
-      const subgrafo = await gestor.obtenerSubgrafo(ids[i], this.#umbral);
+      const subgrafo = await gestor.obtenerSubgrafo(ids[i], umbral);
       medidas.anotar(subgrafo, gestor.getResultados(), gestor.getCache(), gestor.getEstadisticas().directos,
         gestor.getMilisegundosUltimoCalculo());
       analizador.anotarCamino(subgrafo.getEntidadCentral(), gestor.getCache());

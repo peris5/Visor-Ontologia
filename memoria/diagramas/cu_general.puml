@@ -1,0 +1,62 @@
+@startuml cu_general
+' Capítulo 4. Casos de uso del visor. Numeración de casos_de_uso.drawio
+' (09/11), más CU-17 y CU-18 (nuevos con la relevancia en tres capas).
+' CU-14 a CU-16 son opcionales y no están implementados.
+!include estilo.iuml
+left to right direction
+skinparam usecase {
+  BackgroundColor #EEF3FB
+  BorderColor #2F5FA7
+}
+skinparam packageStyle rectangle
+
+actor Usuario as U
+actor "Base de datos\nde REFRACTS" as BD
+
+rectangle "Visor de patrimonio 3D" {
+  usecase "CU-01\nSeleccionar la entidad\nde partida" as CU01
+  usecase "CU-02\nBuscar entidad" as CU02
+  usecase "CU-03\nFiltrar la búsqueda\npor tipo" as CU03
+  usecase "CU-04\nVisualizar la red\nde relevancia" as CU04
+  usecase "CU-05\nObtener las relaciones\nrelevantes" as CU05
+  usecase "CU-06\nNavegar a otra entidad" as CU06
+  usecase "CU-07\nVolver a la entidad\nanterior" as CU07
+  usecase "CU-08\nAjustar el umbral\nde relevancia" as CU08
+  usecase "CU-18\nMostrar u ocultar\nlos nodos deducidos" as CU18
+  usecase "CU-09\nConsultar información\nde un nodo" as CU09
+  usecase "CU-10\nConsultar información\nde una relación" as CU10
+  usecase "CU-17\nConsultar de dónde le\nviene la relevancia" as CU17
+  usecase "CU-11\nManipular la vista 3D" as CU11
+  usecase "CU-12\nFiltrar por tipo\nde nodo" as CU12
+  usecase "CU-13\nFiltrar por tipo\nde relación" as CU13
+  package "Funcionalidades opcionales (no implementadas)" #line.dashed {
+    usecase "CU-14\nCambiar idioma" as CU14
+    usecase "CU-15\nCompartir enlace\na una entidad" as CU15
+    usecase "CU-16\nDescargar imagen\nde la vista" as CU16
+  }
+}
+
+U --> CU01
+U --> CU06
+U --> CU07
+U --> CU08
+U --> CU18
+U --> CU09
+U --> CU10
+U --> CU17
+U --> CU11
+U --> CU12
+U --> CU13
+U --> CU14
+U --> CU15
+U --> CU16
+CU01 ..> CU02 : <<include>>
+CU03 ..> CU02 : <<extend>>\n(elegir tipo)
+CU01 ..> CU04 : <<include>>
+CU06 ..> CU04 : <<include>>
+CU07 ..> CU04 : <<include>>
+CU08 ..> CU04 : <<include>>
+CU18 ..> CU04 : <<include>>
+CU04 ..> CU05 : <<include>>
+CU05 -- BD
+@enduml

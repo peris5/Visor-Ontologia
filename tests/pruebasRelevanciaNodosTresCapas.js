@@ -105,7 +105,7 @@ prueba("Tres capas: explicaciones de los tres orígenes", function () {
   comprobarIgual(resultados.get("joaquin").getTextoExplicacion(), "Mentoría (su maestro)", "declarada con rol");
   comprobarIgual(resultados.get("luis").getTextoExplicacion(), "Amistad · 5 exposiciones juntos", "declarada con eventos");
   comprobarIgual(calcularEscenario(configuracionV3()).resultados.get("marta").getTextoExplicacion(),
-    "Coinciden en 3 exposiciones · Amistad con Luis Peris", "coincidencias");
+    "Coinciden en 3 exposiciones · además, a través de Luis Peris (Amistad)", "coincidencias");
   comprobarIgual(resultados.get("marta").getTextoExplicacion(),
     "Amistad de Luis Peris (Amistad) · Coinciden en 3 exposiciones", "deducida que además coincide");
   comprobarIgual(resultados.get("paseo").getTextoExplicacion(), "Creación de Joaquín Mestre (su maestro)", "deducida");

@@ -1,4 +1,5 @@
 import { TipoRelacion } from '../modelo/TipoRelacion.js';
+import { EquivalenciasTipos } from './EquivalenciasTipos.js';
 
 /**
  * h: la penalización de los intermediarios MUY CONECTADOS (idea del índice
@@ -19,7 +20,8 @@ import { TipoRelacion } from '../modelo/TipoRelacion.js';
  * la época de la mentoría (h ≈ 0,36). Para repartir hacia sus obras cuenta
  * cuántas obras tiene, no con cuánta gente expuso. Es la normalización por
  * meta-camino de PathSim (Sun y otros, 2011). El tipo se compara EXACTO, sin
- * herencia. Con penalizacionPorTipo = false se usa el grado total (v3).
+ * herencia, salvo los tipos equivalentes (E10): una STUDENT_OF cuenta como
+ * Mentorship. Con penalizacionPorTipo = false se usa el grado total (v3).
  *
  * El grado sale de las relaciones de la caché (usarRelaciones). Como la
  * tanda 2 de GestorSubgrafos trae TODAS las relaciones de cada directo, y
@@ -33,11 +35,17 @@ export class PenalizacionGrado {
   #version;
   // idEntidad → { total: número, porTipo: Map idTipo → número }
   #grados;
+  #equivalencias;
 
   /**
    * @param {Object} configuracion - { gradoReferencia, penalizacionPorTipo (false si falta) }
+   * @param {EquivalenciasTipos} equivalencias - opcional: los tipos equivalentes (E10).
    */
-  constructor(configuracion) {
+  constructor(configuracion, equivalencias) {
+    this.#equivalencias = null;
+    if (equivalencias instanceof EquivalenciasTipos) {
+      this.#equivalencias = equivalencias;
+    }
     if (typeof configuracion.gradoReferencia !== "number" || Number.isNaN(configuracion.gradoReferencia) ||
       configuracion.gradoReferencia < 0) {
       throw new Error("En public/relevancia.json, gradoReferencia debe ser un número mayor o igual que 0.");
@@ -96,10 +104,10 @@ export class PenalizacionGrado {
     if (!this.#porTipo) {
       return grados.total;
     }
-    if (!(tipo instanceof TipoRelacion) || !grados.porTipo.has(tipo.getId())) {
+    if (!(tipo instanceof TipoRelacion) || !grados.porTipo.has(this.#idDeGrupo(tipo))) {
       return 0;
     }
-    return grados.porTipo.get(tipo.getId());
+    return grados.porTipo.get(this.#idDeGrupo(tipo));
   }
 
   /**
@@ -119,6 +127,17 @@ export class PenalizacionGrado {
     return factor;
   }
 
+  /** El tipo con el que se cuenta: aquel al que equivale, si tiene, o él mismo. */
+  #idDeGrupo(tipo) {
+    if (this.#equivalencias !== null) {
+      const equivalente = this.#equivalencias.getEquivalente(tipo);
+      if (equivalente !== null) {
+        return equivalente;
+      }
+    }
+    return tipo.getId();
+  }
+
   /** Cuántas entidades distintas tiene unidas, en total y por cada tipo. */
   #contar(entidad) {
     const relaciones = this.#repositorio.relacionesDe(entidad.getId());
@@ -128,7 +147,7 @@ export class PenalizacionGrado {
       const idOtra = relaciones[i].getOtroExtremo(entidad).getId();
       if (idOtra !== entidad.getId()) {
         todas.add(idOtra);
-        const idTipo = relaciones[i].getTipo().getId();
+        const idTipo = this.#idDeGrupo(relaciones[i].getTipo());
         if (!porTipo.has(idTipo)) {
           porTipo.set(idTipo, new Set());
         }

@@ -2,8 +2,8 @@ import { RepositorioVecindario } from '../datos/RepositorioVecindario.js';
 import { FabricaRelevancia } from '../logica/FabricaRelevancia.js';
 
 /**
- * Los escenarios de docs/prototipo_relevancia_v4.mjs, con la forma de las
- * respuestas del servidor: el de Ana y los de las propiedades P0–P16. Los
+ * Los escenarios de docs/prototipo_relevancia_v5.mjs, con la forma de las
+ * respuestas del servidor: el de Ana y los de las propiedades P0–P23. Los
  * usan el laboratorio (PropiedadesRelevancia) y las pruebas de pruebas.html.
  *
  * Hay dos formas de describir un escenario:
@@ -14,7 +14,11 @@ import { FabricaRelevancia } from '../logica/FabricaRelevancia.js';
  *  - por INTERMEDIARIOS, como en Neo4j (P13 a P16): { id, tipo, fecha,
  *    participantes: [{ id, via, rol }] }. derivarDatos saca las parejas
  *    con la MISMA regla que el servidor (ProyectorRelaciones), incluida la
- *    deduplicación de eventos (E7).
+ *    deduplicación de eventos (E7), en la que se queda la MAYOR credibilidad
+ *    del evento y de cada participante.
+ *
+ * Una prueba o un intermediario pueden llevar su credibilidad (E8); los
+ * participantes de un intermediario, la de su participación.
  *
  * Todos los nombres son inventados.
  */
@@ -35,7 +39,9 @@ export class EscenariosPrueba {
   // Las etiquetas con sus padres (como /api/jerarquia).
   static JERARQUIA = {
     Painter: ["Creator", "Person"], Creator: ["Person"], Person: [], Organization: [], HeritageItem: [],
-    Paint: ["Creation", "Event"], Creation: ["Event"], Exposition: ["Event"], Event: []
+    Paint: ["Creation", "Event"], Creation: ["Event"], Exposition: ["Event"], Event: [],
+    Mentorship: ["Relationship"], Apprenticeship: ["Professional", "Relationship"], Professional: ["Relationship"],
+    Relationship: []
   };
 
   // Los tipos de relación con sus padres (como /api/tipos).
@@ -49,11 +55,13 @@ export class EscenariosPrueba {
     { id: "Mentorship", padres: ["Relationship"] },
     { id: "Paint", padres: ["Creation", "Event"] },
     { id: "Work", padres: ["Event"] },
-    { id: "coworking", padres: ["Professional", "Relationship"] }
+    { id: "coworking", padres: ["Professional", "Relationship"] },
+    { id: "STUDENT_OF", padres: [] },
+    { id: "Apprenticeship", padres: ["Professional", "Relationship"] }
   ];
 
   /**
-   * Los parámetros del prototipo (perfil artístico, v4), con f_t = 1 en todo.
+   * Los parámetros del prototipo (perfil artístico, v5), con f_t = 1 en todo.
    * Están fijos aquí, y no se leen de public/relevancia.json, para que las
    * pruebas numéricas no cambien al ajustar los valores de la aplicación.
    */
@@ -89,7 +97,7 @@ export class EscenariosPrueba {
       factorEntidad: { Creator: 1.0, HeritageItem: 1.0, Organization: 0.8, Person: 0.6 },
       tiposCoincidencia: ["Exposition", "Work", "Wedding", "Event"],
       probabilidadCoincidencia: 0.4,
-      rho: 0.5,
+      lambda: 0.5,
       delta: 0.7,
       gradoReferencia: 10,
       paresTemporales: {
@@ -108,9 +116,28 @@ export class EscenariosPrueba {
       cuotasPorClase: { OBRA_DE_ARTE: 50 },
       topeCoincidencia: 0.2,
       lugarSinReparto: true,
+      usarCredibilidad: true,
+      credibilidadPorDefecto: 1,
+      desempateRelaciones: true,
+      tiposEquivalentes: { STUDENT_OF: "Mentorship", Apprenticeship: "Mentorship" },
+      rolesPorDireccion: { STUDENT_OF: { origen: "aprendiz", destino: "maestro" } },
       mostrarDeducidosPorDefecto: true,
       opacidadMinima: 0.25
     };
+  }
+
+  /**
+   * Una copia de la configuración con los cambios de la v5 apagados (sin
+   * credibilidad, sin desempate por relaciones y sin tipos equivalentes): la
+   * v4.
+   */
+  static sinCambiosV5(configuracion) {
+    const copia = Object.assign({}, configuracion);
+    copia.usarCredibilidad = false;
+    copia.desempateRelaciones = false;
+    copia.tiposEquivalentes = {};
+    copia.rolesPorDireccion = {};
+    return copia;
   }
 
   /**
@@ -119,7 +146,7 @@ export class EscenariosPrueba {
    * servidor: ver derivarDatos.)
    */
   static sinCambiosV4(configuracion) {
-    const copia = Object.assign({}, configuracion);
+    const copia = EscenariosPrueba.sinCambiosV5(configuracion);
     copia.penalizacionPorTipo = false;
     copia.contarSoloPersonas = false;
     copia.coincidenciaSalvoLugar = false;
@@ -161,7 +188,8 @@ export class EscenariosPrueba {
    * Una relación derivada con el formato de /api/relaciones.
    *
    * @param {Object} extra - opcional: { roles: { id: rol }, via: { id: tipo }, periodo: { from, to }, fecha,
-   *   dibujable, participantesPorClase, idsIntermediarios }
+   *   dibujable, participantesPorClase, idsIntermediarios, credibilidad, credibilidadParticipacion,
+   *   directa (true: se conserva el sentido origen → destino, como en una relación directa) }
    */
   static relacion(id, origen, destino, tipo, participantes, extra) {
     let datos = {};
@@ -178,12 +206,19 @@ export class EscenariosPrueba {
       idA = destino;
       idB = origen;
     }
+    let desde = idA;
+    let hasta = idB;
+    if (datos.directa === true) {
+      desde = origen;
+      hasta = destino;
+    }
     const relacion = {
-      id: id + "|" + idA + "|" + idB, idIntermedio: id, origen: idA, destino: idB, tipo: tipo,
+      id: id + "|" + idA + "|" + idB, idIntermedio: id, origen: desde, destino: hasta, tipo: tipo,
       padres: EscenariosPrueba.#padresDe(tipo), roles: {}, via: {}, nombre: "", periodo: null, lugar: null,
       fecha: null, participantes: participantes, participantesPorClase: null, dibujable: seDibuja
     };
-    const opcionales = ["roles", "via", "periodo", "fecha", "participantesPorClase", "idsIntermediarios"];
+    const opcionales = ["roles", "via", "periodo", "fecha", "participantesPorClase", "idsIntermediarios",
+      "credibilidad", "credibilidadParticipacion"];
     for (let i = 0; i < opcionales.length; i++) {
       if (datos[opcionales[i]] !== undefined) {
         relacion[opcionales[i]] = datos[opcionales[i]];
@@ -220,9 +255,13 @@ export class EscenariosPrueba {
    * Una prueba declarada (rel del prototipo).
    *
    * @param {string} idLugar - opcional: cuál de los dos extremos es el lugar del evento.
+   * @param {number} credibilidad - opcional: la del dato (E8).
    */
-  static rel(tipo, roles, periodo, idLugar) {
+  static rel(tipo, roles, periodo, idLugar, credibilidad) {
     const prueba = { tipo: tipo, participantes: 2 };
+    if (typeof credibilidad === "number") {
+      prueba.credibilidad = credibilidad;
+    }
     if (roles !== undefined && roles !== null) {
       prueba.roles = roles;
     }
@@ -263,6 +302,12 @@ export class EscenariosPrueba {
         if (prueba.periodo !== undefined) {
           extra.periodo = { from: String(prueba.periodo.desde), to: String(prueba.periodo.hasta) };
         }
+        if (prueba.credibilidad !== undefined) {
+          extra.credibilidad = prueba.credibilidad;
+        }
+        if (prueba.directa === true) {
+          extra.directa = true;
+        }
         datos.relaciones.push(EscenariosPrueba.relacion("p" + numero, pareja.a, pareja.b, prueba.tipo,
           prueba.participantes, extra));
       }
@@ -276,7 +321,7 @@ export class EscenariosPrueba {
    * participantes por clase.
    *
    * @param {Object} entidades - { id: [clase, nombre] }
-   * @param {Object[]} intermediarios - { id, tipo, fecha, participantes: [{ id, via, rol }] }
+   * @param {Object[]} intermediarios - { id, tipo, fecha, credibilidad, participantes: [{ id, via, rol, credibilidad }] }
    * @param {boolean} deduplicar - juntar los eventos repetidos (E7).
    */
   static derivarDatos(entidades, intermediarios, deduplicar) {
@@ -298,13 +343,19 @@ export class EscenariosPrueba {
       }
       for (let x = 0; x < participantes.length; x++) {
         for (let y = x + 1; y < participantes.length; y++) {
-          const extra = { roles: {}, via: {}, fecha: null, participantesPorClase: porClase };
+          const extra = { roles: {}, via: {}, fecha: null, participantesPorClase: porClase, credibilidadParticipacion: {} };
           const extremos = [participantes[x], participantes[y]];
           for (let k = 0; k < extremos.length; k++) {
             extra.via[extremos[k].id] = extremos[k].via;
             if (extremos[k].rol !== undefined) {
               extra.roles[extremos[k].id] = extremos[k].rol;
             }
+            if (typeof extremos[k].credibilidad === "number") {
+              extra.credibilidadParticipacion[extremos[k].id] = extremos[k].credibilidad;
+            }
+          }
+          if (typeof intermediario.credibilidad === "number") {
+            extra.credibilidad = intermediario.credibilidad;
           }
           if (intermediario.fecha !== undefined) {
             extra.fecha = intermediario.fecha;
@@ -320,14 +371,22 @@ export class EscenariosPrueba {
     return datos;
   }
 
-  /** E7, como el servidor: mismo tipo, mismo lugar y misma fecha con día. */
+  /**
+   * E7, como el servidor: mismo tipo, mismo lugar y misma fecha con día. Se
+   * queda la MAYOR credibilidad del evento y de cada participante (E8): los
+   * dos registros pueden venir de la misma fuente, así que no se combinan.
+   */
   static #juntarRepetidos(intermediarios) {
     const resultado = [];
     const porClave = new Map();
     for (let i = 0; i < intermediarios.length; i++) {
       const original = intermediarios[i];
+      const participantes = [];
+      for (let k = 0; k < original.participantes.length; k++) {
+        participantes.push(Object.assign({}, original.participantes[k]));
+      }
       const copia = { id: original.id, tipo: original.tipo, fecha: original.fecha, ids: [original.id],
-        participantes: original.participantes.slice() };
+        participantes: participantes, credibilidad: original.credibilidad };
       const clave = EscenariosPrueba.#claveDeEvento(original);
       if (clave === null || !porClave.has(clave)) {
         if (clave !== null) {
@@ -337,20 +396,39 @@ export class EscenariosPrueba {
       } else {
         const unido = porClave.get(clave);
         unido.ids.push(original.id);
+        unido.credibilidad = EscenariosPrueba.#mayor(unido.credibilidad, original.credibilidad);
         for (let k = 0; k < original.participantes.length; k++) {
-          let yaEsta = false;
+          let ya = null;
           for (let q = 0; q < unido.participantes.length; q++) {
             if (unido.participantes[q].id === original.participantes[k].id) {
-              yaEsta = true;
+              ya = unido.participantes[q];
             }
           }
-          if (!yaEsta) {
-            unido.participantes.push(original.participantes[k]);
+          if (ya === null) {
+            unido.participantes.push(Object.assign({}, original.participantes[k]));
+          } else {
+            ya.credibilidad = EscenariosPrueba.#mayor(ya.credibilidad, original.participantes[k].credibilidad);
           }
         }
       }
     }
     return resultado;
+  }
+
+  /** La mayor de dos credibilidades; una que falta vale 1 (por defecto), salvo que falten las dos. */
+  static #mayor(una, otra) {
+    if (typeof una !== "number" && typeof otra !== "number") {
+      return undefined;
+    }
+    let a = 1;
+    if (typeof una === "number") {
+      a = una;
+    }
+    let b = 1;
+    if (typeof otra === "number") {
+      b = otra;
+    }
+    return Math.max(a, b);
   }
 
   static #claveDeEvento(intermediario) {
@@ -412,16 +490,21 @@ export class EscenariosPrueba {
 
   // ───────────── Escenarios por parejas ─────────────
 
+  /** Copias de la misma prueba (copias: así se puede cambiar la credibilidad de una sin tocar las otras). */
   static #repetir(prueba, veces) {
     const lista = [];
     for (let i = 0; i < veces; i++) {
-      lista.push(prueba);
+      lista.push(Object.assign({}, prueba));
     }
     return lista;
   }
 
-  /** El ejemplo de Ana Ferrer (escenarioAna del prototipo). */
-  static ana() {
+  /**
+   * El ejemplo de Ana Ferrer (escenarioAna del prototipo).
+   *
+   * @param {number} credibilidadMentoria - opcional: la de la mentoría de Ana y Joaquín (P20).
+   */
+  static ana(credibilidadMentoria) {
     const rel = EscenariosPrueba.rel;
     const evento = EscenariosPrueba.evento;
     const e = {
@@ -441,7 +524,7 @@ export class EscenariosPrueba {
     e.parejas.push({ a: "ana", b: "taller", pruebas: [rel("Employement")] });
     e.parejas.push({ a: "ana", b: "pedro", pruebas: [evento("Exposition", 12)] });
     e.parejas.push({ a: "ana", b: "joaquin", pruebas: [rel("Mentorship", { ana: "aprendiz", joaquin: "maestro" },
-      { desde: 1900, hasta: 1910 })] });
+      { desde: 1900, hasta: 1910 }, null, credibilidadMentoria)] });
     e.parejas.push({ a: "ana", b: "huerta", pruebas: [rel("Creation")] });
     e.parejas.push({ a: "luis", b: "marta", pruebas: [rel("Friendship")] });
     e.parejas.push({ a: "luis", b: "pedro", pruebas: [rel("Marriage")] });
@@ -449,6 +532,41 @@ export class EscenariosPrueba {
     e.parejas.push({ a: "taller", b: "juan", pruebas: [rel("Employement")] });
     e.parejas.push({ a: "joaquin", b: "paseo", pruebas: [rel("Creation", null, { desde: 1905, hasta: 1905 })] });
     e.parejas.push({ a: "huerta", b: "museo", pruebas: [rel("Exposition", null, null, "museo")] });
+    return e;
+  }
+
+  /** Una copia de todas las parejas y pruebas (para cambiarlas sin tocar el original, P22). */
+  static copiaProfunda(escenario) {
+    const copia = { central: escenario.central, entidades: Object.assign({}, escenario.entidades), parejas: [] };
+    for (let i = 0; i < escenario.parejas.length; i++) {
+      const par = escenario.parejas[i];
+      const pruebas = [];
+      for (let k = 0; k < par.pruebas.length; k++) {
+        pruebas.push(Object.assign({}, par.pruebas[k]));
+      }
+      copia.parejas.push({ a: par.a, b: par.b, pruebas: pruebas });
+    }
+    return copia;
+  }
+
+  /**
+   * La mentoría de Ana registrada de otra forma (P17): como relación directa
+   * «Ana STUDENT_OF Joaquín» (los roles salen del sentido de la flecha) o
+   * como intermediario Apprenticeship con roles.
+   *
+   * @param {string} forma - "STUDENT_OF" o "Apprenticeship".
+   */
+  static anaEquivalente(forma) {
+    const e = EscenariosPrueba.sinPareja(EscenariosPrueba.ana(), "ana", "joaquin");
+    const periodo = { desde: 1900, hasta: 1910 };
+    let prueba = null;
+    if (forma === "STUDENT_OF") {
+      prueba = { tipo: "STUDENT_OF", participantes: 2, periodo: periodo, directa: true };
+    } else {
+      prueba = { tipo: "Apprenticeship", participantes: 2, periodo: periodo, roles: { ana: "aprendiz", joaquin: "maestro" },
+        via: { ana: "HAS_ROLE_IN", joaquin: "HAS_ROLE_IN" } };
+    }
+    e.parejas.push({ a: "ana", b: "joaquin", pruebas: [prueba] });
     return e;
   }
 
@@ -572,8 +690,12 @@ export class EscenariosPrueba {
     return e;
   }
 
-  /** Ana, muy prolífica: 200 obras y 12 alumnas (P12). */
-  static artistaProlifica() {
+  /**
+   * Ana, muy prolífica: 200 obras y 12 alumnas (P12). Con documentadas, 50 de
+   * sus obras (propia100 a propia149) tienen dos relaciones más: se
+   * expusieron en dos colecciones (P18).
+   */
+  static artistaProlifica(documentadas) {
     const e = EscenariosPrueba.ana();
     for (let i = 0; i < 199; i++) {
       e.entidades["propia" + i] = ["HeritageItem", "Propia " + i];
@@ -584,6 +706,14 @@ export class EscenariosPrueba {
       const roles = { ana: "maestro" };
       roles["alumna" + i] = "aprendiz";
       e.parejas.push({ a: "ana", b: "alumna" + i, pruebas: [EscenariosPrueba.rel("Mentorship", roles)] });
+    }
+    if (documentadas === true) {
+      e.entidades.coleccion1 = ["Organization", "Colección 1"];
+      e.entidades.coleccion2 = ["Organization", "Colección 2"];
+      for (let i = 100; i < 150; i++) {
+        e.parejas.push({ a: "propia" + i, b: "coleccion1", pruebas: [EscenariosPrueba.rel("Exposition", null, null, "coleccion1")] });
+        e.parejas.push({ a: "propia" + i, b: "coleccion2", pruebas: [EscenariosPrueba.rel("Exposition", null, null, "coleccion2")] });
+      }
     }
     return e;
   }
@@ -636,16 +766,20 @@ export class EscenariosPrueba {
 
   /**
    * Una exposición del 14/05/1920 con Ana, Bea y Carla y, si se indica, otra
-   * con Ana y Bea en la misma galería con esa fecha (P15).
+   * con Ana y Bea en la misma galería con esa fecha (P15). Cada registro
+   * puede llevar su credibilidad (P23).
    *
    * @param {string|null} fechaDeLaOtra
+   * @param {number} credibilidad1 - opcional: la del primer registro.
+   * @param {number} credibilidad2 - opcional: la del segundo.
    */
-  static duplicados(fechaDeLaOtra) {
-    const lista = [{ id: "e1", tipo: "Exposition", fecha: "1920-05-14", participantes: [EscenariosPrueba.#PERSONA("ana"),
-      EscenariosPrueba.#PERSONA("bea"), EscenariosPrueba.#PERSONA("carla"), EscenariosPrueba.#GALERIA()] }];
+  static duplicados(fechaDeLaOtra, credibilidad1, credibilidad2) {
+    const lista = [{ id: "e1", tipo: "Exposition", fecha: "1920-05-14", credibilidad: credibilidad1,
+      participantes: [EscenariosPrueba.#PERSONA("ana"), EscenariosPrueba.#PERSONA("bea"), EscenariosPrueba.#PERSONA("carla"),
+        EscenariosPrueba.#GALERIA()] }];
     if (fechaDeLaOtra !== null) {
-      lista.push({ id: "e2", tipo: "Exposition", fecha: fechaDeLaOtra, participantes: [EscenariosPrueba.#PERSONA("ana"),
-        EscenariosPrueba.#PERSONA("bea"), EscenariosPrueba.#GALERIA()] });
+      lista.push({ id: "e2", tipo: "Exposition", fecha: fechaDeLaOtra, credibilidad: credibilidad2,
+        participantes: [EscenariosPrueba.#PERSONA("ana"), EscenariosPrueba.#PERSONA("bea"), EscenariosPrueba.#GALERIA()] });
     }
     return lista;
   }

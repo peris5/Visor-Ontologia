@@ -224,7 +224,7 @@ prueba("PanelInformacion: S, R, C, origen, evidencia propia y camino de los nodo
   panel.mostrarEntidad(marta.getEntidad(), marta, subgrafo);
   let datos = leerDatos(padre);
   comprobarIgual(datos["Origen"], "Solo coincidencias en eventos con la entidad central", "origen de Marta");
-  comprobarIgual(datos["Por qué"], "Coinciden en 3 exposiciones · Amistad con Luis Peris", "explicación");
+  comprobarIgual(datos["Por qué"], "Coinciden en 3 exposiciones · además, a través de Luis Peris (Amistad)", "explicación");
   comprobar(datos["Evidencia propia"] !== undefined, "evidencia propia");
   comprobarIgual(datos["Relevancia (S)"], "50 %", "S");
   comprobarIgual(datos["Fuerza (R)"], "61 %", "R");

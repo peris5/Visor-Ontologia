@@ -25,7 +25,18 @@ export default defineConfig({
     // Se escribe 127.0.0.1 y no "localhost": en Windows, Node traduce
     // "localhost" a la dirección IPv6 (::1), mientras que uvicorn escucha
     // solo en IPv4 (127.0.0.1), y el proxy no encontraría el servidor.
+    //
+    // /api-8001 es un SEGUNDO servidor (puerto 8001), solo para el
+    // laboratorio: así se pueden tener a la vez los datos pequeños y los
+    // grandes (o los grandes con y sin credibilidad simulada) y elegir en la
+    // página con cuáles medir.
     proxy: {
+      '/api-8001': {
+        target: 'http://127.0.0.1:8001',
+        rewrite: function (ruta) {
+          return ruta.replace(/^\/api-8001/, '/api');
+        }
+      },
       '/api': 'http://127.0.0.1:8000'
     }
   }

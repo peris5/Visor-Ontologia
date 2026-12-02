@@ -196,7 +196,7 @@ prueba("Constructor: un solo muelle por pareja, con el peso de lo que transmite"
   // Lo que un directo Y transmite a X: fE(Y) · Tr · F(Y,X) · fE(X) · h(Y).
   // Joaquín → Paseo: 1 × (0,95 × 0,8) × 1 × 1 × 1.
   comprobar(Math.abs(peso["joaquin|paseo"] - 0.76) < 0.001, "Joaquín–Paseo: " + peso["joaquin|paseo"]);
-  // Luis es amigo (0,5) y coexpositor de Ana (5 coincidencias de 0,14 con ρ = 0,5).
+  // Luis es amigo (0,5) y coexpositor de Ana (5 coincidencias de 0,14 con λ = 0,5).
   let resto = 1;
   for (let k = 0; k < 5; k++) {
     resto = resto * (1 - 0.14 * Math.pow(0.5, k));

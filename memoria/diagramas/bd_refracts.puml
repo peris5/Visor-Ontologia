@@ -1,6 +1,10 @@
 @startuml bd_refracts
-' Modelo de REFRACTS en Neo4j. Azul: entidad; naranja: intermediario;
-' verde: auxiliar; discontinuo: agrupación (no es etiqueta de la BD).
+' Modelo de REFRACTS en Neo4j (docs/diseno_bd_refracts.json). Azul: entidad;
+' naranja: intermediario; verde: auxiliar; discontinuo: agrupación (no es
+' etiqueta de la BD). Sin propiedades de relevancia: la aplicación solo lee.
+' «credibility?»: propiedad opcional que lee el servidor (nombres en
+' credibilidad.propiedades de servidor/configuracion.json); aún no está
+' fijado cómo la guardará REFRACTS.
 !include estilo.iuml
 skinparam class {
   BackgroundColor<<entidad>> #E8F0FE
@@ -28,24 +32,32 @@ class HeritageItem <<entidad>> {
 }
 
 class "«Intermediario»" as Intermediario <<agrupacion>> {
-  <b>relevance</b>
-  <b>relevanceSource</b>
-  <b>relevanceVersion</b>
+  name_es/ca/en
+  <i>credibility?</i>
 }
 class Relationship <<intermediario>> {
-  <i>Marriage, Friendship…</i>
+  <i>Mentorship, Friendship,</i>
+  <i>Marriage, Employement…</i>
 }
 class Event <<intermediario>> {
-  <i>Work, Birth…</i>
+  <i>Work, Wedding,</i>
+  <i>Birth, Death, Live…</i>
 }
-class Creation <<intermediario>>
+class Creation <<intermediario>> {
+  <i>Paint, Design</i>
+}
 class Fund <<intermediario>>
 class Exposition <<intermediario>>
 
-class Period <<auxiliar>>
+class Period <<auxiliar>> {
+  from, to
+}
 class Ubication <<auxiliar>>
 class Image <<auxiliar>>
-class ExternalSource <<auxiliar>>
+class ExternalSource <<auxiliar>> {
+  sourceType
+  <i>credibility?</i>
+}
 
 Entidad <|-- Person
 Entidad <|-- Organization
@@ -56,13 +68,16 @@ Event <|-- Creation
 Event <|-- Fund
 Event <|-- Exposition
 
-Person -- Relationship : HAS_ROLE_IN
-Person -- Event : PARTICIPATES_IN
-Creation -- HeritageItem : PRODUCED
+Person -- Relationship : HAS_ROLE_IN\n<i>role, credibility?</i>
+Person -- Event : PARTICIPATES_IN\n<i>role, credibility?</i>
+Creation -- HeritageItem : PRODUCED / CREATE
 Fund -- Organization : CREATE
 Exposition -- HeritageItem : IS_EXPOSED
+Intermediario -- Organization : OCURRED_AT\n(lugar)
 Intermediario -- Period : OCURRED_DURING
 Intermediario -- Ubication : TOOK_PLACE_AT
-Entidad -- Image : HAS_IMAGE
+Organization -- Ubication : LOCATED_IN
+Intermediario -- ExternalSource : HAS_EXTERNAL_SOURCE
 Entidad -- ExternalSource : HAS_EXTERNAL_SOURCE
+Entidad -- Image : HAS_IMAGE
 @enduml

@@ -109,8 +109,11 @@ export class RelevanciaNodosTresCapas extends EstrategiaRelevanciaNodos {
   /**
    * Por qué es relevante un nodo:
    *  - declarada: «Mentoría (su maestro)», o «Amistad · 5 exposiciones juntos»;
-   *  - coincidencias: «Coinciden en 3 exposiciones · Amistad con Luis Peris»
-   *    (la relación declarada con otro directo que más le transmite);
+   *  - coincidencias: «Coinciden en 3 exposiciones · además, a través de Luis
+   *    Peris (Amistad)»: las dos partes de su fuerza, lo que la une a la
+   *    central y la relación declarada con el directo que más le transmite.
+   *    El origen sigue siendo COINCIDENCIAS (lo que la BD dice de la pareja
+   *    directamente), aunque casi toda la fuerza llegue a través de otro;
    *  - deducida: «Creación de Joaquín Mestre (su maestro)», una por padre, y
    *    lo que la una a la central, si hay algo (aunque sea poco).
    */
@@ -139,7 +142,8 @@ export class RelevanciaNodosTresCapas extends EstrategiaRelevanciaNodos {
     for (let i = 0; i < padres.length && textos.length === 1; i++) {
       const conElPadre = evidencias.get(padres[i].getId()).get(id);
       if (conElPadre.esDeclarada()) {
-        textos.push(this.#calculador.textoDeclaradas(conElPadre) + " con " + padres[i].getNombre());
+        textos.push("además, a través de " + padres[i].getNombre() + " (" + this.#calculador.textoDeclaradas(conElPadre) +
+          ")");
       }
     }
     return textos;

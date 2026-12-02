@@ -11,18 +11,50 @@ import { NormalizadorRoles } from './NormalizadorRoles.js';
  * dibujen o no (también las de los eventos grandes, dibujable = false):
  *
  *     r = peso(tipo, rol del otro) × reparto × f_t           (RelevanciaCompuesta)
+ *     κ = credibilidad de la prueba                            (E8, ver abajo)
  *
- *     por tipo:  fuerza_tipo = 1 − Π_k (1 − r_k · ρ^(k−1))   pruebas del mismo tipo, de mayor a menor
- *     total:     F = 1 − Π_tipos (1 − fuerza_tipo)
+ *     por tipo:  F_t = 1 − Π_k (1 − (r·κ)_k · λ^(k−1))         pruebas del tipo t, de mayor a menor r·κ
+ *     total:     F = 1 − Π_tipos (1 − F_t)
+ *     F°_t, F°:  lo mismo con r en lugar de r·κ (como si todo fuera cierto)
  *
  *     certeza:   C = 1 si hay alguna relación DECLARADA;
  *                si no, 1 − Π_k (1 − pCoincidencia · reparto_k)   sobre sus eventos
+ *
+ * CREDIBILIDAD (E8). Cada dato de la BD puede traer una credibilidad κ, la
+ * probabilidad de que sea cierto. La de una prueba es el PRODUCTO de las que
+ * haya: la del intermediario (o de la relación directa) y las de las
+ * participaciones de los dos extremos, porque tienen que ser ciertas las
+ * tres cosas (el evento ocurrió y los dos participaron). Si no hay ninguna,
+ * credibilidadPorDefecto (1). Con usarCredibilidad = false, κ = 1 en todo y
+ * el resultado es idéntico a la v4.
+ *  - Multiplicar cada prueba por su credibilidad es el DESCUENTO de la lógica
+ *    subjetiva de Jøsang (2016): una opinión que llega de una fuente se
+ *    rebaja según la confianza en la fuente. También es el valor esperado en
+ *    una base de datos probabilística de tuplas independientes (Suciu y
+ *    otros, 2011), el modelo de los grafos de conocimiento inciertos, que dan
+ *    a cada hecho una confianza igual a su probabilidad (Chen y otros, 2019).
+ *  - La credibilidad va SOLO EN LA FUERZA, no en la certeza, porque R y C se
+ *    combinan por separado en todos los caminos. Si estuviera en las dos,
+ *    contaría dos veces (S bajaría con κ²). Si estuviera solo en C, una
+ *    mentoría dudosa contaría entera en cuanto hubiera otra relación segura
+ *    entre los dos (P21). Así, S no baja nunca al subir una credibilidad ni
+ *    al añadir un dato dudoso (P22).
+ *  - La certeza sigue diciendo lo de antes: si la BD declara la relación o la
+ *    aplicación la supone. La duda de los datos se ve con K = R / R° en la
+ *    opacidad (PropagacionDesdeDirectos).
+ *
+ * TIPOS EQUIVALENTES (E10). Un tipo con equivalente (STUDENT_OF y
+ * Apprenticeship equivalen a Mentorship) cuenta como aquel al que equivale
+ * al agrupar las pruebas: una STUDENT_OF y una Mentorship entre los mismos
+ * son pruebas repetidas del MISMO tipo, no dos tipos distintos. El tipo que
+ * se guarda (y que se enseña) es el de la primera prueba del grupo.
  *
  * El REPARTO es (2/n)^β, con el tope de las coincidencias y las demás reglas
  * de RepartoParticipantes, que decide también qué es coincidencia.
  *
  * MULTIPLEXIDAD: las pruebas repetidas del mismo tipo rinden cada vez
- * menos (ρ, rho): diez exposiciones juntos no son diez veces una. Los tipos
+ * menos (λ, lambda; antes se llamaba rho y se sigue aceptando): diez
+ * exposiciones juntos no son diez veces una. Los tipos
  * DISTINTOS se combinan sin descuento: ser amigos, compañeros de taller y
  * coexpositores dice más que repetir lo mismo.
  *
@@ -48,15 +80,18 @@ export class CalculadorEvidencia {
   #normalizador;
   #reparto;
   #probabilidadCoincidencia;
-  #rho;
+  #lambda;
+  #usarCredibilidad;
+  #credibilidadPorDefecto;
+  #equivalencias;
   #umbralDirecto;
   #maxDirectos;
 
   /**
    * @param {RelevanciaCompuesta} estrategia - la relevancia de cada relación.
    * @param {Object} configuracion - la de public/relevancia.json:
-   *   { probabilidadCoincidencia, rho, rolesEquivalentes, rolesPorDireccion,
-   *     umbralDirecto, maxDirectos }
+   *   { probabilidadCoincidencia, lambda (o rho), rolesEquivalentes, rolesPorDireccion,
+   *     usarCredibilidad, credibilidadPorDefecto, umbralDirecto, maxDirectos }
    * @param {TablaTransferencia} tabla - opcional: para el factorEntidad con
    *   que se eligen los directos (sin ella, 1).
    */
@@ -73,7 +108,14 @@ export class CalculadorEvidencia {
     this.#reparto = estrategia.getReparto();
     this.#probabilidadCoincidencia = CalculadorEvidencia.#entre0y1(configuracion.probabilidadCoincidencia,
       "probabilidadCoincidencia");
-    this.#rho = CalculadorEvidencia.#entre0y1(configuracion.rho, "rho");
+    this.#lambda = CalculadorEvidencia.#entre0y1(CalculadorEvidencia.leerLambda(configuracion), "lambda");
+    this.#usarCredibilidad = configuracion.usarCredibilidad === true;
+    this.#credibilidadPorDefecto = 1;
+    if (configuracion.credibilidadPorDefecto !== undefined && configuracion.credibilidadPorDefecto !== null) {
+      this.#credibilidadPorDefecto = CalculadorEvidencia.#entre0y1(configuracion.credibilidadPorDefecto,
+        "credibilidadPorDefecto");
+    }
+    this.#equivalencias = estrategia.getEquivalencias();
     this.#umbralDirecto = CalculadorEvidencia.#entre0y1(configuracion.umbralDirecto, "umbralDirecto");
     this.#maxDirectos = 1000;
     if (Number.isInteger(configuracion.maxDirectos) && configuracion.maxDirectos > 0) {
@@ -97,6 +139,61 @@ export class CalculadorEvidencia {
 
   getUmbralDirecto() {
     return this.#umbralDirecto;
+  }
+
+  /**
+   * λ de la configuración: lambda o, en una configuración guardada antes del
+   * cambio de nombre, rho. undefined si no hay ninguno.
+   *
+   * @param {Object} configuracion
+   */
+  static leerLambda(configuracion) {
+    if (configuracion.lambda !== undefined) {
+      return configuracion.lambda;
+    }
+    return configuracion.rho;
+  }
+
+  /**
+   * La credibilidad κ de una prueba (ver E8 en la explicación de la clase):
+   * el producto de la del intermediario y las de las dos participaciones que
+   * haya; credibilidadPorDefecto si no hay ninguna; 1 con usarCredibilidad = false.
+   *
+   * @param {Relacion} relacion
+   * @returns {number} entre 0 y 1.
+   */
+  credibilidadDe(relacion) {
+    if (!this.#usarCredibilidad) {
+      return 1;
+    }
+    const partes = [relacion.getCredibilidad(), relacion.getCredibilidadParticipacion(relacion.getOrigen()),
+      relacion.getCredibilidadParticipacion(relacion.getDestino())];
+    let producto = 1;
+    let hay = false;
+    for (let i = 0; i < partes.length; i++) {
+      if (partes[i] !== null) {
+        producto = producto * partes[i];
+        hay = true;
+      }
+    }
+    if (!hay) {
+      return this.#credibilidadPorDefecto;
+    }
+    return producto;
+  }
+
+  /**
+   * El id con el que se agrupan las pruebas de un tipo: el del tipo al que
+   * equivale, si tiene (E10), o el suyo.
+   *
+   * @param {TipoRelacion} tipo
+   */
+  idDeGrupo(tipo) {
+    const equivalente = this.#equivalencias.getEquivalente(tipo);
+    if (equivalente !== null) {
+      return equivalente;
+    }
+    return tipo.getId();
   }
 
   getMaxDirectos() {
@@ -123,7 +220,7 @@ export class CalculadorEvidencia {
     if (relaciones.length === 0) {
       throw new Error("Para calcular la evidencia de una pareja hace falta al menos una relación.");
     }
-    // id del tipo → { tipo, pruebas: [{ r, relacion, rol }] }, en el orden en que aparecen.
+    // id del tipo (o al que equivale) → { tipo, pruebas: [{ r, rk, relacion, rol, credibilidad }] }.
     const porTipo = new Map();
     let productoCerteza = 1;
     let hayDeclarada = false;
@@ -132,11 +229,13 @@ export class CalculadorEvidencia {
       const relacion = relaciones[i];
       const rol = this.#normalizador.rolDe(relacion, hacia);
       const r = this.#estrategia.calcularRelevanciaRelacion(relacion, rol);
-      const idTipo = relacion.getTipo().getId();
+      const credibilidad = this.credibilidadDe(relacion);
+      const idTipo = this.idDeGrupo(relacion.getTipo());
       if (!porTipo.has(idTipo)) {
-        porTipo.set(idTipo, { tipo: relacion.getTipo(), pruebas: [] });
+        porTipo.set(idTipo, { id: idTipo, tipo: relacion.getTipo(), pruebas: [] });
       }
-      porTipo.get(idTipo).pruebas.push({ r: r, relacion: relacion, rol: rol });
+      porTipo.get(idTipo).pruebas.push({ r: r, rk: r * credibilidad, relacion: relacion, rol: rol,
+        credibilidad: credibilidad });
       if (this.esCoincidencia(relacion)) {
         numeroEventos = numeroEventos + 1;
         productoCerteza = productoCerteza * (1 - this.#probabilidadCoincidencia * this.#reparto.getFactor(relacion));
@@ -146,30 +245,32 @@ export class CalculadorEvidencia {
     }
 
     let productoFuerza = 1;
+    let productoFuerzaSin = 1;
     const tipos = [];
     let principal = null;
     let mejorFuerza = -1;
     for (const grupo of porTipo.values()) {
+      // Con credibilidad: las pruebas se ordenan por r·κ y rinden cada vez menos (λ).
       grupo.pruebas.sort(CalculadorEvidencia.#compararPruebas);
-      let producto = 1;
-      let atenuacion = 1;
-      for (let k = 0; k < grupo.pruebas.length; k++) {
-        producto = producto * (1 - grupo.pruebas[k].r * atenuacion);
-        atenuacion = atenuacion * this.#rho;
-      }
-      const fuerzaTipo = 1 - producto;
+      const fuerzaTipo = this.#fuerzaDelTipo(grupo.pruebas, "rk");
+      // Sin credibilidad (F°): el mismo cálculo con r, en su propio orden.
+      const porR = grupo.pruebas.slice();
+      porR.sort(CalculadorEvidencia.#compararPorR);
+      const fuerzaTipoSin = this.#fuerzaDelTipo(porR, "r");
       productoFuerza = productoFuerza * (1 - fuerzaTipo);
+      productoFuerzaSin = productoFuerzaSin * (1 - fuerzaTipoSin);
       const periodos = [];
       for (let k = 0; k < grupo.pruebas.length; k++) {
         periodos.push(RelevanciaCompuesta.aniosDe(grupo.pruebas[k].relacion));
       }
-      tipos.push({ tipo: grupo.tipo, rol: grupo.pruebas[0].rol, fuerza: fuerzaTipo, periodos: periodos });
-      // A igual fuerza, el primer tipo por orden alfabético: el orden en que
+      tipos.push({ tipo: grupo.tipo, rol: grupo.pruebas[0].rol, fuerza: fuerzaTipo, fuerzaSinCredibilidad: fuerzaTipoSin,
+        credibilidad: grupo.pruebas[0].credibilidad, periodos: periodos });
+      // El principal, por la fuerza SIN credibilidad (como el prototipo). A
+      // igual fuerza, el primer tipo por orden alfabético: el orden en que
       // llegan las relaciones depende de por dónde se haya navegado, y no
       // puede influir en el resultado.
-      if (fuerzaTipo > mejorFuerza ||
-        (fuerzaTipo === mejorFuerza && grupo.tipo.getId() < principal.tipo.getId())) {
-        mejorFuerza = fuerzaTipo;
+      if (fuerzaTipoSin > mejorFuerza || (fuerzaTipoSin === mejorFuerza && grupo.id < principal.id)) {
+        mejorFuerza = fuerzaTipoSin;
         principal = grupo;
       }
     }
@@ -181,6 +282,7 @@ export class CalculadorEvidencia {
       desde: desde,
       hacia: hacia,
       fuerza: 1 - productoFuerza,
+      fuerzaSinCredibilidad: 1 - productoFuerzaSin,
       certeza: certeza,
       tipos: tipos,
       tipoPrincipal: principal.tipo,
@@ -282,7 +384,10 @@ export class CalculadorEvidencia {
   /**
    * Los tipos con alguna relación DECLARADA en palabras, de más a menos
    * fuerza y con el rol del otro si se conoce: «Mentoría (su maestro)»,
-   * «Amistad», «Amistad, Empleo». "" si solo hay coincidencias.
+   * «Amistad», «Amistad, Empleo». "" si solo hay coincidencias. Si la prueba
+   * más fuerte de un tipo tiene credibilidad menor que 1, lo dice: «Mentoría
+   * (su maestro; credibilidad 0,30)» (RNF-23: no se da por cierto lo que no
+   * lo es).
    *
    * @param {EvidenciaPareja} evidencia
    */
@@ -291,8 +396,15 @@ export class CalculadorEvidencia {
     const nombres = [];
     for (let i = 0; i < declarados.length; i++) {
       let nombre = declarados[i].tipo.getNombre();
+      const detalles = [];
       if (declarados[i].rol !== null) {
-        nombre = nombre + " (su " + declarados[i].rol + ")";
+        detalles.push("su " + declarados[i].rol);
+      }
+      if (declarados[i].credibilidad < 1) {
+        detalles.push("credibilidad " + CalculadorEvidencia.numero(declarados[i].credibilidad));
+      }
+      if (detalles.length > 0) {
+        nombre = nombre + " (" + detalles.join("; ") + ")";
       }
       if (!nombres.includes(nombre)) {
         nombres.push(nombre);
@@ -364,6 +476,13 @@ export class CalculadorEvidencia {
   }
 
   /**
+   * Un número entre 0 y 1 con dos decimales y coma: 0.3 → «0,30».
+   */
+  static numero(valor) {
+    return valor.toFixed(2).replace(".", ",");
+  }
+
+  /**
    * «1 exposición», «3 exposiciones», «2 eventos», «4 bodas»: el número y el
    * nombre en singular o plural (reglas sencillas del castellano).
    */
@@ -383,13 +502,13 @@ export class CalculadorEvidencia {
     const relaciones = evidencia.getRelaciones();
     for (let i = 0; i < relaciones.length; i++) {
       if (!this.esCoincidencia(relaciones[i])) {
-        conDeclarada.add(relaciones[i].getTipo().getId());
+        conDeclarada.add(this.idDeGrupo(relaciones[i].getTipo()));
       }
     }
     const tipos = evidencia.getTipos();
     const declarados = [];
     for (let i = 0; i < tipos.length; i++) {
-      if (conDeclarada.has(tipos[i].tipo.getId())) {
+      if (conDeclarada.has(this.idDeGrupo(tipos[i].tipo))) {
         declarados.push(tipos[i]);
       }
     }
@@ -419,8 +538,30 @@ export class CalculadorEvidencia {
     return palabra + "es";
   }
 
-  /** De mayor a menor r; a igual r, por el id de la relación (el orden de llegada no influye). */
+  /** 1 − Π_k (1 − valor_k · λ^(k−1)), con las pruebas ya ordenadas. */
+  #fuerzaDelTipo(pruebas, campo) {
+    let producto = 1;
+    let atenuacion = 1;
+    for (let k = 0; k < pruebas.length; k++) {
+      producto = producto * (1 - pruebas[k][campo] * atenuacion);
+      atenuacion = atenuacion * this.#lambda;
+    }
+    return 1 - producto;
+  }
+
+  /** De mayor a menor r·κ; a igual r·κ, por el id de la relación (el orden de llegada no influye). */
   static #compararPruebas(a, b) {
+    if (b.rk !== a.rk) {
+      return b.rk - a.rk;
+    }
+    if (a.relacion.getId() < b.relacion.getId()) {
+      return -1;
+    }
+    return 1;
+  }
+
+  /** De mayor a menor r; a igual r, por el id de la relación. */
+  static #compararPorR(a, b) {
     if (b.r !== a.r) {
       return b.r - a.r;
     }

@@ -22,6 +22,7 @@ import './pruebasEquivalenciasTipos.js';
 import './pruebasPenalizacionGrado.js';
 import './pruebasCompatibilidadTemporal.js';
 import './pruebasPropiedadesRelevancia.js';
+import './pruebasCredibilidad.js';
 import './pruebasPropagacionDesdeDirectos.js';
 import './pruebasRepartoParticipantes.js';
 import './pruebasSeleccionadorNodos.js';

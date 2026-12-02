@@ -18,7 +18,11 @@ class RepositorioSimulado(RepositorioDatos):
         "relaciones": [ { "id", "tipo", "desde", "hasta", "propiedades" } ] }
 
     Al crearse prepara, UNA vez:
-     - el grafo en memoria y un índice de las relaciones de cada nodo;
+     - el grafo en memoria y un índice de las relaciones de cada nodo. Las
+       etiquetas y los tipos de relación se recortan (el export de arrows.app
+       trae algunos con espacios al final, como "Creation "), y las
+       relaciones sin tipo se ignoran; lo uno y lo otro se cuenta para el
+       laboratorio (diseño de la BD);
      - el ClasificadorEtiquetas (con la jerarquía de los datos);
      - el ProyectorRelaciones (la regla genérica que deriva las relaciones
        entre entidades).
@@ -53,6 +57,12 @@ class RepositorioSimulado(RepositorioDatos):
             self.__retardo_ms = retardo_ms
 
         self.__orden_nodos: list[str] = []
+        # Para el laboratorio: lo que se ha arreglado al cargar y los nombres
+        # antiguos encontrados (nombresAntiguos de la configuración).
+        self.__recortadas: dict[str, int] = {}
+        self.__sin_tipo = 0
+        self.__nombres_antiguos = configuracion.get_nombres_antiguos()
+        self.__antiguos: dict[str, int] = {}
         self.__nodos = self.__cargar_nodos(datos["nodos"])
         self.__posicion: dict[str, int] = {}
         for id_nodo in self.__orden_nodos:
@@ -153,9 +163,10 @@ class RepositorioSimulado(RepositorioDatos):
         return {"entidades": self.__entidades_en_orden(encontradas), "relaciones": relaciones}
 
     async def obtener_detalle(self, id_entidad: str) -> dict[str, Any]:
-        """En bruto: la entidad, sus eventos (y relaciones), imágenes, fuentes
-        y ubicación. Qué relación lleva a cada auxiliar NO está escrito: se
-        reconoce por la etiqueta del auxiliar (papelesAuxiliares).
+        """En bruto: la entidad, sus eventos (y relaciones), imágenes, fuentes,
+        ubicación y, en una obra, sus materiales y técnicas. Qué relación lleva
+        a cada auxiliar NO está escrito: se reconoce por la etiqueta del
+        auxiliar (papelesAuxiliares).
         """
         await self.__esperar()
         self.__comprobar_entidad(id_entidad)
@@ -168,6 +179,8 @@ class RepositorioSimulado(RepositorioDatos):
             "imagenes": self.__imagenes_de(id_entidad),
             "fuentes": self.__fuentes_de(id_entidad),
             "ubicacion": self.__ubicacion_de(id_entidad),
+            "materiales": self.__auxiliares_de(id_entidad, "material"),
+            "tecnicas": self.__auxiliares_de(id_entidad, "tecnica"),
         }
 
     async def obtener_muestra(self, numero: int, semilla: int) -> dict[str, Any]:
@@ -204,6 +217,8 @@ class RepositorioSimulado(RepositorioDatos):
             "entidades": len(creadores) + len(otras),
             "intermediariosIgnorados": self.__proyector.intermediarios_ignorados(),
             "eventosJuntados": self.__proyector.eventos_juntados(),
+            "diseno": {"relacionesSinTipo": self.__sin_tipo, "recortadas": dict(self.__recortadas),
+                       "nombresAntiguos": dict(self.__antiguos)},
         }
 
     def __es_creador(self, etiquetas: list[str]) -> bool:
@@ -227,13 +242,30 @@ class RepositorioSimulado(RepositorioDatos):
                 raise ValueError("Hay un nodo sin id.")
             if id_nodo in nodos:
                 raise ValueError("Hay dos nodos con el mismo id: " + id_nodo + ".")
-            nodos[id_nodo] = {
-                "id": id_nodo,
-                "etiquetas": list(datos_nodo.get("etiquetas", [])),
-                "propiedades": dict(datos_nodo.get("propiedades", {})),
-            }
+            etiquetas: list[str] = []
+            for etiqueta in datos_nodo.get("etiquetas", []):
+                etiquetas.append(self.__recortar(etiqueta))
+            propiedades = dict(datos_nodo.get("propiedades", {}))
+            for clave in propiedades:
+                self.__anotar_si_es_antiguo(clave)
+            nodos[id_nodo] = {"id": id_nodo, "etiquetas": etiquetas, "propiedades": propiedades}
             self.__orden_nodos.append(id_nodo)
         return nodos
+
+    def __recortar(self, nombre: str) -> str:
+        """(Privado) El nombre de una etiqueta o de un tipo sin espacios al
+        principio ni al final (se cuenta si había) y apuntado si es antiguo.
+        """
+        recortado = nombre.strip()
+        if recortado != nombre:
+            self.__recortadas[recortado] = self.__recortadas.get(recortado, 0) + 1
+        self.__anotar_si_es_antiguo(recortado)
+        return recortado
+
+    def __anotar_si_es_antiguo(self, nombre: str) -> None:
+        """(Privado) Cuenta los nombres de nombresAntiguos (diseños anteriores de la BD)."""
+        if nombre in self.__nombres_antiguos:
+            self.__antiguos[nombre] = self.__antiguos.get(nombre, 0) + 1
 
     def __cargar_relaciones(self, lista: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         """(Privado) Copia cada relación, comprobando que sus nodos existen."""
@@ -243,12 +275,20 @@ class RepositorioSimulado(RepositorioDatos):
             for extremo in [datos_relacion["desde"], datos_relacion["hasta"]]:
                 if extremo not in self.__nodos:
                     raise ValueError("La relación " + id_relacion + " usa un nodo que no existe: " + extremo + ".")
+            tipo = datos_relacion.get("tipo")
+            if not isinstance(tipo, str) or tipo.strip() == "":
+                # Una relación sin tipo no se puede interpretar: se ignora y se cuenta.
+                self.__sin_tipo = self.__sin_tipo + 1
+                continue
+            propiedades = dict(datos_relacion.get("propiedades", {}))
+            for clave in propiedades:
+                self.__anotar_si_es_antiguo(clave)
             relaciones[id_relacion] = {
                 "id": id_relacion,
-                "tipo": datos_relacion["tipo"],
+                "tipo": self.__recortar(tipo),
                 "desde": datos_relacion["desde"],
                 "hasta": datos_relacion["hasta"],
-                "propiedades": dict(datos_relacion.get("propiedades", {})),
+                "propiedades": propiedades,
             }
         return relaciones
 
@@ -268,12 +308,14 @@ class RepositorioSimulado(RepositorioDatos):
 
     @staticmethod
     def __leer_jerarquia(datos: dict[str, Any]) -> dict[str, str]:
-        """(Privado) La jerarquía etiqueta → padre, sin los comentarios ("_...")."""
+        """(Privado) La jerarquía etiqueta → padre, sin los comentarios ("_...")
+        y sin espacios al principio ni al final de los nombres.
+        """
         jerarquia: dict[str, str] = {}
         leida = datos.get("jerarquia", {})
         for etiqueta in leida:
             if not etiqueta.startswith("_"):
-                jerarquia[etiqueta] = leida[etiqueta]
+                jerarquia[etiqueta.strip()] = str(leida[etiqueta]).strip()
         return jerarquia
 
     # ───────────── Privados: relaciones ─────────────
@@ -324,7 +366,7 @@ class RepositorioSimulado(RepositorioDatos):
                 evento = self.__evento(nodo, id_entidad)
                 comienzo = ""
                 if evento["periodo"] is not None:
-                    comienzo = str(evento["periodo"].get("from", ""))
+                    comienzo = str(evento["periodo"].get(ProyectorRelaciones.PROPIEDAD_INICIO, ""))
                 # Se ordenan tuplas (comienzo, posición, evento): la posición
                 # es distinta en cada una, así nunca hace falta comparar eventos.
                 para_ordenar.append((comienzo, len(para_ordenar), evento))
@@ -419,6 +461,19 @@ class RepositorioSimulado(RepositorioDatos):
                     siguiente = otro
             actual = siguiente
         return cadena
+
+    def __auxiliares_de(self, id_entidad: str, papel: str) -> list[dict[str, Any]]:
+        """(Privado) Las propiedades de los auxiliares de la entidad con ese
+        papel ("material", "tecnica"), sin repetir.
+        """
+        lista: list[dict[str, Any]] = []
+        vistos: set[str] = set()
+        for enlace in self.__adyacencia[id_entidad]:
+            otro = self.__nodos[enlace["otro"]]
+            if otro["id"] not in vistos and self.__proyector.papel_de(otro["etiquetas"]) == papel:
+                vistos.add(otro["id"])
+                lista.append(dict(otro["propiedades"]))
+        return lista
 
     def __vecinos(self, id_nodo: str) -> list[str]:
         """(Privado) Ids de los nodos unidos al nodo (pueden repetirse)."""

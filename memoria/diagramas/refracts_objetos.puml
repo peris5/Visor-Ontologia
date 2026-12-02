@@ -1,0 +1,54 @@
+@startuml refracts_objetos
+' Capítulo 4. Ejemplo de objetos con la forma de REFRACTS: el escenario de
+' Ana Ferrer de los datos de ejemplo (servidor/datos/generar_datos_ejemplo.py),
+' reducido. Nombres inventados. La exposición colectiva tiene además otros
+' cuatro artistas, que no se dibujan.
+!include estilo.iuml
+skinparam object {
+  BackgroundColor #FFFFFF
+  BorderColor #333333
+}
+
+object "ana : Person, Creator, Painter" as ana {
+  name = "Ana"
+  lastName = "Ferrer"
+}
+object "luis : Person, Creator, Painter" as luis {
+  name = "Luis"
+  lastName = "Peris"
+}
+object "marta : Person, Creator, Painter" as marta {
+  name = "Marta"
+  lastName = "Soler"
+}
+object "huerta : HeritageItem" as huerta {
+  name_es = "Huerta"
+}
+object "museo : Organization" as museo {
+  name_es = "Museo de la Ciudad"
+}
+object "amistad : Relationship, Friendship" as amistad
+object "creacion : Event, Creation, Paint" as creacion
+object "expoHuerta : Event, Exposition" as expoHuerta {
+  name_es = "Huerta en el Museo de la Ciudad"
+}
+object "expoColectiva : Event, Exposition" as expoColectiva
+object "p1909 : Period" as p1909 {
+  from = 1909
+}
+object "p1912 : Period" as p1912 {
+  from = 1912
+}
+
+ana -- amistad : HAS_ROLE_IN\n{role: "amiga"}
+luis -- amistad : HAS_ROLE_IN\n{role: "amigo"}
+ana -- creacion : PARTICIPATES_IN\n{role: "autora"}
+creacion -- huerta : PRODUCED
+creacion -- p1909 : OCURRED_DURING
+expoHuerta -- huerta : IS_EXPOSED
+expoHuerta -- museo : OCURRED_AT
+expoHuerta -- p1912 : OCURRED_DURING
+ana -- expoColectiva : PARTICIPATES_IN\n{role: "expositora"}
+marta -- expoColectiva : PARTICIPATES_IN\n{role: "expositora"}
+expoColectiva -- p1909 : OCURRED_DURING
+@enduml

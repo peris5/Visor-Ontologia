@@ -4,8 +4,8 @@ import { configuracionEscenario, configuracionV3 } from './escenarioPrototipo.js
 import { CONFIGURACION_RELEVANCIA } from './utilidadesPruebas.js';
 
 /*
- * Las propiedades P0–P16 de la relevancia, las mismas que comprueba
- * propiedades() de docs/prototipo_relevancia_v4.mjs. Están en
+ * Las propiedades P0–P23 de la relevancia, las mismas que comprueba
+ * propiedades() de docs/prototipo_relevancia_v5.mjs. Están en
  * src/laboratorio/PropiedadesRelevancia.js (las usa también el laboratorio).
  */
 
@@ -18,16 +18,16 @@ function porClave(lista) {
   return mapa;
 }
 
-const CON_LA_V4 = new PropiedadesRelevancia(configuracionEscenario(), true).comprobar();
-for (let i = 0; i < CON_LA_V4.length; i++) {
-  const propiedad = CON_LA_V4[i];
+const CON_LA_V5 = new PropiedadesRelevancia(configuracionEscenario(), true).comprobar();
+for (let i = 0; i < CON_LA_V5.length; i++) {
+  const propiedad = CON_LA_V5[i];
   prueba("Propiedades: " + propiedad.clave + ", " + propiedad.nombre, function () {
     comprobar(propiedad.ok, propiedad.detalle);
   });
 }
 
-prueba("Propiedades: son 17 y se cumplen también con los valores de public/relevancia.json", function () {
-  comprobarIgual(CON_LA_V4.length, 17, "P0 a P16");
+prueba("Propiedades: son 24 y se cumplen también con los valores de public/relevancia.json", function () {
+  comprobarIgual(CON_LA_V5.length, 24, "P0 a P23");
   const lista = new PropiedadesRelevancia(CONFIGURACION_RELEVANCIA, true).comprobar();
   for (let i = 0; i < lista.length; i++) {
     comprobar(lista[i].ok, lista[i].clave + ": " + lista[i].detalle);
@@ -35,7 +35,7 @@ prueba("Propiedades: son 17 y se cumplen también con los valores de public/rele
 });
 
 prueba("Propiedades: los números de P11 a P16 son los del prototipo", function () {
-  const mapa = porClave(CON_LA_V4);
+  const mapa = porClave(CON_LA_V5);
   comprobarIgual(mapa.get("P11").detalle, "Paseo con 400 coexpositores 0.32 · sin ellos 0.32", "P11");
   comprobarIgual(mapa.get("P12").detalle, "200 obras propias: maestro sí, alumnas 12/12", "P12");
   comprobarIgual(mapa.get("P13").detalle, "certeza Huerta–Marina 0.08 · Huerta–Galería 1.00", "P13");
@@ -45,12 +45,12 @@ prueba("Propiedades: los números de P11 a P16 son los del prototipo", function 
     "P16");
 });
 
-prueba("Propiedades: todas se siguen cumpliendo con ρ ∈ {0,3; 0,5; 0,7} y δ ∈ {0,4; 0,5; 0,7; 0,9}", function () {
+prueba("Propiedades: todas se siguen cumpliendo con λ ∈ {0,3; 0,5; 0,7} y δ ∈ {0,4; 0,5; 0,7; 0,9}", function () {
   const resultado = new PropiedadesRelevancia(configuracionEscenario(), true).robustez();
   comprobarIgual(resultado.combinaciones, 12, "combinaciones");
   for (let i = 0; i < resultado.fallos.length; i++) {
     const fallo = resultado.fallos[i];
-    comprobar(false, fallo.clave + " falla con ρ = " + fallo.rho + " y δ = " + fallo.delta + ": " + fallo.detalle);
+    comprobar(false, fallo.clave + " falla con λ = " + fallo.lambda + " y δ = " + fallo.delta + ": " + fallo.detalle);
   }
 });
 
@@ -61,4 +61,17 @@ prueba("Propiedades: con los cambios de la v4 apagados, P0–P10 pasan y P11–P
     comprobarIgual(propiedad.ok, i <= 10, "P" + i + " (" + propiedad.detalle + ")");
   }
   comprobarIgual(mapa.get("P11").detalle, "Paseo con 400 coexpositores 0.22 · sin ellos 0.32", "P11 baja, como en la v3");
+});
+
+prueba("Propiedades: los números de P17 a P23 son los del prototipo v5", function () {
+  const mapa = porClave(CON_LA_V5);
+  comprobarIgual(mapa.get("P17").detalle, "Joaquín 0.950 y 0.950 · Paseo 0.532 y 0.532 (mentoría: 0.950 y 0.532)", "P17");
+  comprobarIgual(mapa.get("P18").detalle, "de 200 obras con S = 1 entran 50; de las 50 más documentadas, 50", "P18");
+  comprobarIgual(mapa.get("P19").detalle, "diferencia máxima 0.0e+0", "P19");
+  comprobarIgual(mapa.get("P20").detalle, "κ = 1 / 0,6 / 0,3 → Joaquín 0.950 / 0.570 / 0.285 · Paseo 0.532 / 0.319 / " +
+    "0.160 · opacidad de Joaquín con κ 0,3: 0.475", "P20");
+  comprobarIgual(mapa.get("P21").detalle, "amistad 0.500 · amistad + mentoría κ 0,3 0.642 · amistad + mentoría segura 0.975",
+    "P21");
+  comprobar(mapa.get("P22").detalle.indexOf("ninguno baja") > 0, "P22: " + mapa.get("P22").detalle);
+  comprobarIgual(mapa.get("P23").detalle, "registro de 0,8 solo 0.112 · con otro de 0,4 0.112 (en otro orden 0.112)", "P23");
 });

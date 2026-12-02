@@ -33,6 +33,9 @@ export class AnalizadorTipos {
   #etiquetas;
   #paresPorDefecto;
   #paresTemporales;
+  // E8: de dónde sale la credibilidad, qué propiedades se leen, los valores
+  // no válidos y, por tipo, cuántas, la media y el histograma.
+  #credibilidad;
 
   /**
    * @param {Object} piezas - las de FabricaRelevancia.
@@ -56,6 +59,8 @@ export class AnalizadorTipos {
     this.#etiquetas = new Map();
     this.#paresPorDefecto = new Map();
     this.#paresTemporales = new Map();
+    this.#credibilidad = { relaciones: 0, enDato: 0, enFuente: 0, enParticipacion: 0, sin: 0, propiedades: new Map(),
+      noValidas: new Map(), porTipo: new Map() };
   }
 
   /**
@@ -164,6 +169,44 @@ export class AnalizadorTipos {
       this.#noDibujables.set(relacion.getIdIntermedio(), idTipo);
     }
     this.#anotarEvento(relacion);
+    this.#anotarCredibilidad(relacion);
+  }
+
+  /** De dónde sale la credibilidad de la relación y cuánto vale (E8). */
+  #anotarCredibilidad(relacion) {
+    const datos = this.#credibilidad;
+    datos.relaciones = datos.relaciones + 1;
+    const enParticipacion = relacion.getCredibilidadParticipacion(relacion.getOrigen()) !== null ||
+      relacion.getCredibilidadParticipacion(relacion.getDestino()) !== null;
+    if (relacion.getCredibilidadOrigen() === "fuente") {
+      datos.enFuente = datos.enFuente + 1;
+    } else if (relacion.getCredibilidad() !== null) {
+      datos.enDato = datos.enDato + 1;
+    }
+    if (enParticipacion) {
+      datos.enParticipacion = datos.enParticipacion + 1;
+    }
+    if (relacion.getCredibilidad() === null && !enParticipacion) {
+      datos.sin = datos.sin + 1;
+    }
+    if (relacion.getCredibilidadPropiedad() !== null) {
+      Estadistica.contar(datos.propiedades, relacion.getCredibilidadPropiedad());
+    }
+    if (relacion.getCredibilidadNoValida() !== null) {
+      Estadistica.contar(datos.noValidas, relacion.getCredibilidadNoValida());
+    }
+    const idTipo = relacion.getTipo().getId();
+    if (!datos.porTipo.has(idTipo)) {
+      datos.porTipo.set(idTipo, { veces: 0, conValor: 0, suma: 0, tramos: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] });
+    }
+    const delTipo = datos.porTipo.get(idTipo);
+    delTipo.veces = delTipo.veces + 1;
+    const kappa = this.#piezas.calculador.credibilidadDe(relacion);
+    if (relacion.getCredibilidad() !== null || enParticipacion) {
+      delTipo.conValor = delTipo.conValor + 1;
+      delTipo.suma = delTipo.suma + kappa;
+      delTipo.tramos[Math.min(9, Math.floor(kappa * 10))] = delTipo.tramos[Math.min(9, Math.floor(kappa * 10))] + 1;
+    }
   }
 
   /**
@@ -269,8 +312,60 @@ export class AnalizadorTipos {
         "Las de relacionesLugar (" + this.#relacionesLugar() + ") marcan el lugar del evento.", "Relación", this.#vias),
       this.#tablaIntermediarios(AnalizadorTipos.#objeto(muestra.intermediariosIgnorados)),
       this.#tablaEventos(AnalizadorTipos.#objeto(muestra.eventosJuntados)),
-      this.#tablaEtiquetas()
+      this.#tablaEtiquetas(),
+      this.#tablaCredibilidadOrigen(),
+      this.#tablaCredibilidadPropiedades(),
+      this.#tablaCredibilidadPorTipo()
     ];
+  }
+
+  #tablaCredibilidadOrigen() {
+    const datos = this.#credibilidad;
+    const filas = [
+      { orden: 4, celdas: ["En el intermediario (o en la relación directa)", String(datos.enDato)], aviso: false },
+      { orden: 3, celdas: ["En sus fuentes (ExternalSource, la mayor)", String(datos.enFuente)], aviso: false },
+      { orden: 2, celdas: ["En alguna participación", String(datos.enParticipacion)], aviso: false },
+      { orden: 1, celdas: ["Sin ninguna (se usa credibilidadPorDefecto)", String(datos.sin)], aviso: datos.sin > 0 }
+    ];
+    return AnalizadorTipos.#tabla("Credibilidad: de dónde sale",
+      "De " + datos.relaciones + " relaciones. Una puede tenerla a la vez en el intermediario y en las participaciones: " +
+      "entonces se multiplican (E8).", ["Dónde", "Relaciones"], filas);
+  }
+
+  #tablaCredibilidadPropiedades() {
+    const filas = [];
+    for (const [propiedad, veces] of this.#credibilidad.propiedades) {
+      filas.push({ orden: veces, celdas: ["propiedad «" + propiedad + "»", String(veces)], aviso: false });
+    }
+    for (const [valor, veces] of this.#credibilidad.noValidas) {
+      filas.push({ orden: veces, celdas: ["valor no válido «" + valor + "»", String(veces)], aviso: true });
+    }
+    return AnalizadorTipos.#tabla("Credibilidad: propiedades encontradas y valores no válidos",
+      "Las propiedades de credibilidad.propiedades (servidor/configuracion.json) que se han leído. Los valores resaltados " +
+      "no se entienden (ni número ni texto de valoresTexto): cuentan como sin credibilidad.", ["Qué", "Veces"], filas);
+  }
+
+  #tablaCredibilidadPorTipo() {
+    const filas = [];
+    for (const [idTipo, datos] of this.#credibilidad.porTipo) {
+      const celdas = [idTipo, String(datos.veces), String(datos.conValor)];
+      let media = null;
+      if (datos.conValor > 0) {
+        media = datos.suma / datos.conValor;
+      }
+      celdas.push(Estadistica.textoNumero(media, 2));
+      for (let i = 0; i < datos.tramos.length; i++) {
+        celdas.push(String(datos.tramos[i]));
+      }
+      filas.push({ orden: datos.veces, celdas: celdas, aviso: false });
+    }
+    const columnas = ["Tipo", "Relaciones", "Con credibilidad", "Media de κ"];
+    for (let i = 0; i < 10; i++) {
+      columnas.push(Estadistica.textoNumero(i / 10, 1) + "–" + Estadistica.textoNumero((i + 1) / 10, 1));
+    }
+    return AnalizadorTipos.#tabla("Credibilidad por tipo de relación",
+      "κ de cada relación (el producto de la del intermediario y las participaciones) y su histograma en 10 tramos.",
+      columnas, filas);
   }
 
   #relacionesLugar() {

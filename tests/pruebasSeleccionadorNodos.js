@@ -70,3 +70,46 @@ prueba("Seleccionador: rechaza una cuota que no es un entero", function () {
   }
   comprobar(fallo, "debería fallar");
 });
+
+/** Una caché falsa: id → número de entidades distintas unidas a ella. */
+function cacheConRelaciones(numeros) {
+  return {
+    relacionesDe: function (id) {
+      const lista = [];
+      const n = numeros[id] || 0;
+      for (let i = 0; i < n; i++) {
+        const otra = { getId: function () { return id + "_vecina" + i; } };
+        lista.push({ getOtroExtremo: function () { return otra; } });
+      }
+      return lista;
+    }
+  };
+}
+
+prueba("Seleccionador: con desempateRelaciones, a igual S y C entra antes la que tiene más relaciones (E9)", function () {
+  const resultados = new Map();
+  anadir(resultados, "obraA", TipoEntidad.OBRA_DE_ARTE, 1, 1);
+  anadir(resultados, "obraB", TipoEntidad.OBRA_DE_ARTE, 1, 1);
+  anadir(resultados, "obraC", TipoEntidad.OBRA_DE_ARTE, 1, 1);
+  const cache = cacheConRelaciones({ obraA: 1, obraB: 1, obraC: 3 });
+  comprobarIgual(ids(new SeleccionadorNodos({}, true).elegibles(resultados, "central", true, cache)), "obraC,obraA,obraB",
+    "la más documentada primero; después, por id");
+  comprobarIgual(ids(new SeleccionadorNodos({}, false).elegibles(resultados, "central", true, cache)), "obraA,obraB,obraC",
+    "sin el desempate, por id");
+  comprobarIgual(ids(new SeleccionadorNodos({ OBRA_DE_ARTE: 1 }, true).elegibles(resultados, "central", true, cache)), "obraC",
+    "con cuota 1 entra la más documentada");
+});
+
+prueba("Seleccionador: dice qué ha dejado fuera la cuota y si era un empate (para el laboratorio)", function () {
+  const resultados = new Map();
+  anadir(resultados, "obraA", TipoEntidad.OBRA_DE_ARTE, 1, 1);
+  anadir(resultados, "obraB", TipoEntidad.OBRA_DE_ARTE, 1, 1);
+  anadir(resultados, "obraC", TipoEntidad.OBRA_DE_ARTE, 0.8, 1);
+  const eleccion = new SeleccionadorNodos({ OBRA_DE_ARTE: 1 }).elegir(resultados, "central", true, null);
+  comprobarIgual(ids(eleccion.elegibles), "obraA", "entra una");
+  comprobarIgual(eleccion.fueraPorCuota.length, 2, "dos fuera");
+  comprobar(SeleccionadorNodos.empatados(eleccion.fueraPorCuota[0].resultado, eleccion.fueraPorCuota[0].ultimoDentro),
+    "la primera que se queda fuera empata con la última que entra");
+  comprobar(!SeleccionadorNodos.empatados(eleccion.fueraPorCuota[1].resultado, eleccion.fueraPorCuota[1].ultimoDentro),
+    "la de S 0,8 no");
+});

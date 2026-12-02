@@ -103,6 +103,13 @@ export class RelevanciaCompuesta extends EstrategiaRelevancia {
   /**
    * @returns {RepartoParticipantes} cómo se reparte cada relación y qué es coincidencia.
    */
+  /**
+   * @returns {EquivalenciasTipos} con qué tipos se busca cada tipo (E10).
+   */
+  getEquivalencias() {
+    return this.#equivalencias;
+  }
+
   getReparto() {
     return this.#reparto;
   }

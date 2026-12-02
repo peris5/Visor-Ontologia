@@ -1,32 +1,52 @@
 @startuml clases_logica_subgrafo
-' Paquete logica (cliente), parte 1: obtención y cálculo del subgrafo.
+' Paquete logica (cliente), parte 1: carga y selección del subgrafo (v5).
+' Las piezas del cálculo de la relevancia están en clases_logica_relevancia.
 ' Buscador, PaletaColores y DetectorComunidades no tienen relaciones
-' dentro del paquete y se describen en el texto.
+' dentro del paquete y se describen en el texto. La caché
+' (RepositorioVecindario) está en datos.
 !include estilo.iuml
 
 class GestorSubgrafos {
   + obtenerSubgrafo(id, umbral)
-  + obtenerSubgrafoAjustado(id)
-  + obtenerDetalle(id)
+  + obtenerSubgrafoAjustado(id, ajustador)
+  - cargar(id) : tandas
+}
+class AjustadorUmbral {
+  + elegir(relevancias, min, maxNodos)
 }
 class ConstructorSubgrafo {
   + construir(id)
 }
-interface EstrategiaRelevancia <<interface>> {
-  + calcularRelevanciaRelacion(r)
-  + calcularRelevanciaNodo(p, r)
+class SeleccionadorNodos {
+  + elegibles(resultados, idCentral, ...)
+  + {static} comparar(a, b, relaciones)
 }
-class RelevanciaDesdeBD
 class CalculadorCentralidad {
   + calcular(subgrafo)
 }
-class AjustadorUmbral {
-  + elegir(relevancias)
+class FabricaRelevancia {
+  + {static} crear(config, jerarquia)
+}
+interface EstrategiaRelevanciaNodos <<interface>> {
+  + calcular(central, cache)
+}
+class RelevanciaNodosTresCapas
+class RelevanciaNodosMejorCamino
+class CalculadorEvidencia {
+  + elegirDirectos(central, relaciones)
 }
 
 GestorSubgrafos ..> ConstructorSubgrafo : crea
 GestorSubgrafos ..> AjustadorUmbral
-ConstructorSubgrafo --> EstrategiaRelevancia
+GestorSubgrafos --> EstrategiaRelevanciaNodos
+GestorSubgrafos --> CalculadorEvidencia : directos
+GestorSubgrafos --> SeleccionadorNodos
+ConstructorSubgrafo --> EstrategiaRelevanciaNodos
+ConstructorSubgrafo --> SeleccionadorNodos
 ConstructorSubgrafo *-- CalculadorCentralidad
-EstrategiaRelevancia <|.. RelevanciaDesdeBD
+FabricaRelevancia ..> EstrategiaRelevanciaNodos : crea
+EstrategiaRelevanciaNodos <|.. RelevanciaNodosTresCapas
+EstrategiaRelevanciaNodos <|.. RelevanciaNodosMejorCamino
+RelevanciaNodosTresCapas --> CalculadorEvidencia
+RelevanciaNodosMejorCamino --> CalculadorEvidencia
 @enduml

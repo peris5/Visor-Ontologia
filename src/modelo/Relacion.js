@@ -27,7 +27,16 @@ import { TipoRelacion } from './TipoRelacion.js';
  *    dibujarlo (más de maxParticipantesIntermediario en el servidor). No
  *    se dibuja, pero cuenta como evidencia para la relevancia;
  *  - sintetica: true en las aristas COINCIDENCIAS que añade
- *    ConstructorSubgrafo (no existen en la base de datos), con su texto.
+ *    ConstructorSubgrafo (no existen en la base de datos), con su texto;
+ *  - credibilidad (E8): la del intermediario o de la relación directa, entre
+ *    0 y 1, o null si la base de datos no la tiene; credibilidadOrigen:
+ *    "dato" (la tiene el propio intermediario), "fuente" (sale de sus
+ *    ExternalSource) o null; y la de cada PARTICIPACIÓN (lo que une cada
+ *    extremo al intermediario), o null;
+ *  - para el laboratorio: credibilidadPropiedad (qué propiedad de la BD se
+ *    leyó), credibilidadNoValida (un valor que no se entendió) y
+ *    falsoSimulado (solo en los datos simulados grandes: un registro falso
+ *    inventado a propósito).
  *
  * La base de datos NO trae relevancias: el valor de una relación de la BD
  * es 0 y la relevancia la calcula el navegador (RelevanciaCompuesta).
@@ -52,6 +61,12 @@ export class Relacion {
   #dibujable;
   #sintetica;
   #texto;
+  #credibilidad;
+  #credibilidadOrigen;
+  #credibilidadParticipacion;
+  #credibilidadPropiedad;
+  #credibilidadNoValida;
+  #falsoSimulado;
 
   /**
    * @param {number} valor - valor de partida de la relevancia (0 en las de
@@ -61,7 +76,9 @@ export class Relacion {
    *   participantes (2 si no se indica), participantesPorClase (objeto
    *   TipoEntidad → número), via (objeto idEntidad → tipo de relación de la
    *   BD), idsIntermediarios (lista), dibujable (true si no se indica),
-   *   sintetica (false si no se indica), texto }.
+   *   sintetica (false si no se indica), texto, credibilidad (número o null),
+   *   credibilidadOrigen, credibilidadParticipacion (objeto idEntidad → número
+   *   o null), credibilidadPropiedad, credibilidadNoValida, falsoSimulado }.
    */
   constructor(id, origen, destino, tipo, valor, datos) {
     if (typeof id !== "string" || id === "") {
@@ -118,6 +135,69 @@ export class Relacion {
     if (typeof extra.texto === "string") {
       this.#texto = extra.texto;
     }
+    this.#credibilidad = Relacion.#numeroONulo(extra.credibilidad);
+    this.#credibilidadOrigen = Relacion.#textoONulo(extra.credibilidadOrigen);
+    this.#credibilidadParticipacion = new Map();
+    if (extra.credibilidadParticipacion !== undefined && extra.credibilidadParticipacion !== null) {
+      for (const id of Object.keys(extra.credibilidadParticipacion)) {
+        const valor = Relacion.#numeroONulo(extra.credibilidadParticipacion[id]);
+        if (valor !== null) {
+          this.#credibilidadParticipacion.set(id, valor);
+        }
+      }
+    }
+    this.#credibilidadPropiedad = Relacion.#textoONulo(extra.credibilidadPropiedad);
+    this.#credibilidadNoValida = null;
+    if (extra.credibilidadNoValida !== undefined && extra.credibilidadNoValida !== null) {
+      this.#credibilidadNoValida = String(extra.credibilidadNoValida);
+    }
+    this.#falsoSimulado = extra.falsoSimulado === true;
+  }
+
+  /**
+   * @returns {number|null} la credibilidad del intermediario (o de la relación directa), o null si no la tiene.
+   */
+  getCredibilidad() {
+    return this.#credibilidad;
+  }
+
+  /**
+   * @returns {string|null} "dato", "fuente" o null.
+   */
+  getCredibilidadOrigen() {
+    return this.#credibilidadOrigen;
+  }
+
+  /**
+   * @param {Entidad} entidad - el origen o el destino.
+   * @returns {number|null} la credibilidad de su participación en el intermediario, o null.
+   */
+  getCredibilidadParticipacion(entidad) {
+    if (this.#credibilidadParticipacion.has(entidad.getId())) {
+      return this.#credibilidadParticipacion.get(entidad.getId());
+    }
+    return null;
+  }
+
+  /**
+   * @returns {string|null} la propiedad de la BD de la que salió la credibilidad (para el laboratorio).
+   */
+  getCredibilidadPropiedad() {
+    return this.#credibilidadPropiedad;
+  }
+
+  /**
+   * @returns {string|null} un valor de credibilidad que no se entendió, en texto (para el laboratorio).
+   */
+  getCredibilidadNoValida() {
+    return this.#credibilidadNoValida;
+  }
+
+  /**
+   * @returns {boolean} true si es un registro falso de la simulación (solo lo usa el laboratorio).
+   */
+  esFalsoSimulado() {
+    return this.#falsoSimulado;
   }
 
   /**
@@ -331,6 +411,14 @@ export class Relacion {
       }
     }
     return resultado;
+  }
+
+  /** El valor si es un número; si no, null. */
+  static #numeroONulo(valor) {
+    if (typeof valor === "number" && Number.isFinite(valor)) {
+      return valor;
+    }
+    return null;
   }
 
   /** El valor si es un texto con contenido; si no, null. */

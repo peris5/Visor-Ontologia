@@ -1,38 +1,41 @@
 @startuml sec_explorar_cliente
-' Operación: explorar una entidad (navegador).
+' Operación: explorar una entidad (navegador, v5). Como mucho dos tandas
+' de POST /api/relaciones; ninguna si la caché ya tiene las relaciones.
 ' La parte del servidor está en sec_explorar_servidor.
 !include estilo.iuml
 participant ":Controlador\nExploracion" as CTRL
 participant ":Gestor\nSubgrafos" as GES
+participant ":Repositorio\nVecindario" as CACHE
 participant ":Cliente\nServicio" as CLI
+participant ":Relevancia\nNodosTresCapas" as REL
 participant ":Constructor\nSubgrafo" as CONS
-participant ":EscenaGrafo" as ESC
-participant ":Interfaz\nUsuario" as UI
+participant ":Escena\nGrafo" as ESC
 
-[-> CTRL : seleccionarEntidad(id)
+[-> CTRL : navegarA(id)
 activate CTRL
-CTRL -> UI : mostrarEstado(CARGANDO)
-CTRL -> GES : obtenerSubgrafoAjustado(id)
+CTRL -> GES : obtenerSubgrafoAjustado(id, ajustador)
 activate GES
-opt no hay vecindario válido guardado
-  GES -> CLI : obtenerVecindario(id, u)
-  CLI --> GES : vecindario
+opt id no está completa en la caché
+  GES -> CLI : <b>tanda 1</b>: obtenerRelaciones([id])\n(POST /api/relaciones)
+  GES -> CACHE : incorporar(respuesta)
 end
-GES -> GES : ~#elegirUmbral()
+GES -> GES : D = CalculadorEvidencia\n.elegirDirectos(central)
+opt algún directo no está completo
+  GES -> CLI : <b>tanda 2</b>: obtenerRelaciones(faltan)\n(POST /api/relaciones, trozos de 200)
+  GES -> CACHE : incorporar(respuesta)
+end
+GES -> REL : calcular(central, cache)
+REL --> GES : S, R, C, K de cada nodo
+GES -> GES : umbral = ajustador.elegir(S)
 GES -> CONS : construir(id)
 activate CONS
-loop hasta maxNodos
-  CONS -> CONS : ~#sacarElMasRelevante()
-  CONS -> CONS : ~#expandir(candidato)
-end
+CONS -> REL : calcular(central, cache)
+CONS -> CONS : elegir nodos (S, C, relaciones, id;\n50 obras, 150 nodos), aristas,\nmuelles y centralidad
 CONS --> GES : subgrafo
 deactivate CONS
 GES --> CTRL : subgrafo
 deactivate GES
 CTRL -> ESC : mostrarSubgrafo(subgrafo)
-CTRL -> UI : mostrarEntidad(central)
-CTRL -> UI : mostrarEstado(LISTO)
-CTRL ->> GES : obtenerDetalle(id)
-note right : sin esperar
+CTRL ->> GES : obtenerDetalle(id) (sin esperar)
 deactivate CTRL
 @enduml

@@ -49,6 +49,9 @@ CARPETA_PAGINA_PUBLICADA = CARPETA_PROYECTO / "dist"
 # sin cambiar el archivo (y sin dejarlo cambiado):
 #     $env:VISOR_ORIGEN_DATOS = "simuladaGrande"      (PowerShell)
 VARIABLE_ORIGEN_DATOS = "VISOR_ORIGEN_DATOS"
+# Y esta, sobre simulacionGrande.credibilidadSimulada ("0" o "1"): para medir
+# los datos grandes sin y con credibilidad simulada sin tocar el archivo.
+VARIABLE_CREDIBILIDAD_SIMULADA = "VISOR_CREDIBILIDAD_SIMULADA"
 
 # Antes, en el navegador, el repositorio simulado esperaba 150 ms para
 # parecerse a una red. Ahora entre el navegador y los datos ya hay una red de
@@ -99,6 +102,9 @@ def crear_configuracion() -> Configuracion:
     origen = os.environ.get(VARIABLE_ORIGEN_DATOS, "")
     if origen != "":
         configuracion.cambiar_origen_datos(origen)
+    credibilidad = os.environ.get(VARIABLE_CREDIBILIDAD_SIMULADA, "")
+    if credibilidad != "":
+        configuracion.cambiar_credibilidad_simulada(credibilidad.strip().lower() in ["1", "true", "si", "sí"])
     return configuracion
 
 
@@ -111,10 +117,16 @@ def crear_repositorio(configuracion: Configuracion) -> RepositorioDatos:
     registro.info("Origen de los datos: %s.", origen)
     if origen == Configuracion.ORIGEN_SIMULADA_GRANDE:
         inicio = time.perf_counter()
-        datos = GeneradorBDGrande(configuracion.get_simulacion_grande()).generar()
+        generador = GeneradorBDGrande(configuracion.get_simulacion_grande())
+        datos = generador.generar()
         repositorio = RepositorioSimulado(datos, RETARDO_SIMULADO_MS, configuracion)
         registro.info("Datos simulados grandes: %d nodos y %d relaciones, generados y cargados en %.1f s.",
                       len(datos["nodos"]), len(datos["relaciones"]), time.perf_counter() - inicio)
+        resumen = generador.get_resumen_credibilidad()
+        if len(resumen) > 0:
+            registro.info("Con credibilidad simulada: registros falsos añadidos %s.", resumen["falsos"])
+        else:
+            registro.info("Sin credibilidad simulada.")
         return repositorio
     if origen != Configuracion.ORIGEN_POR_DEFECTO:
         raise RuntimeError("El origen de datos \"" + origen + "\" aún no está disponible (llegará en el incremento "
@@ -312,6 +324,14 @@ async def obtener_muestra(peticion: Request, n: Annotated[int, Query(ge=1, le=MA
     siempre las mismas. No la usa la aplicación.
     """
     muestra = await peticion.app.state.repositorio.obtener_muestra(n, semilla)
+    # Lo que el laboratorio enseña de cómo se han derivado las relaciones.
+    configuracion = peticion.app.state.configuracion
+    muestra["limites"] = {
+        "maxParticipantesIntermediario": configuracion.get_max_participantes_intermediario(),
+        "maxParticipantesEvidencia": configuracion.get_max_participantes_evidencia(),
+    }
+    muestra["credibilidadSimulada"] = (configuracion.get_origen_datos() == Configuracion.ORIGEN_SIMULADA_GRANDE
+                                       and configuracion.get_credibilidad_simulada())
     return Response(content=json.dumps(muestra, ensure_ascii=False).encode("utf-8"), media_type="application/json")
 
 

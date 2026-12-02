@@ -19,16 +19,17 @@ SEMILLA = 2026
 
 COMENTARIO = (
     "Datos INVENTADOS (ninguna persona real) con la misma estructura que el diseño de la base de datos "
-    "Neo4j del proyecto REFRACTS (docs/diseno_bd_refracts.json). Los genera "
+    "Neo4j del proyecto REFRACTS del 02/12/2026 (docs/diseno_bd_refracts.json). Los genera "
     "servidor/datos/generar_datos_ejemplo.py. Las etiquetas, tipos de relación y propiedades son "
-    "EXACTAMENTE los del diseño, erratas incluidas (Ubication, Employement, OCURRED_AT, coworking...): no "
-    "se corrigen porque la aplicación tiene que funcionar con los nombres tal cual estén en la BD real. "
-    "Solo se han quitado los espacios del final de algunas etiquetas del diseño ('Death ', 'Friendship '...). "
+    "EXACTAMENTE los del diseño (Location, Exhibition, EXHIBITED, HOSTED_BY, Employement, Collaboration, "
+    "Founding, FamilyRelationship...), porque la aplicación tiene que funcionar con los nombres tal cual "
+    "estén en la BD real. Solo se han quitado los espacios del final de algunas etiquetas del diseño "
+    "('Creation ', 'Friendship '...): el servidor también los quita al leer. "
     "Igual que la BD real, ninguna relación tiene 'relevance': la calcula siempre el navegador. "
-    "'jerarquia' copia los IS_A del diseño (cada etiqueta -> su padre). Se supone que en la BD real los "
-    "subtipos son varias etiquetas en el mismo nodo (:Event:Creation:Paint); falta confirmar si son una "
-    "taxonomía aparte. Del diseño se ha quitado 'Event IS_A Creation', que con 'Creation IS_A Event' "
-    "formaría un ciclo. Los elementos con '_comentario' no están en el diseño: son de prueba."
+    "'jerarquia' copia los IS_A del diseño (cada etiqueta -> su padre). Se supone que los subtipos son "
+    "varias etiquetas en el mismo nodo (:HeritageItem:Man-made:Artistic:Painting); falta confirmar si son "
+    "una taxonomía aparte. Light y Textile están unidas a Design por una relación sin tipo en el diseño: "
+    "aquí se toman como IS_A. Los elementos con '_comentario' no están en el diseño: son de prueba."
 )
 
 COMENTARIO_PRUEBA_APRENDIZAJE = ("DE PRUEBA: Apprenticeship no está en el diseño. Sirve para comprobar que "
@@ -54,19 +55,36 @@ NUMERO_RELLENO = 38
 COMENTARIO_PRUEBA_ALUMNO = ("DE PRUEBA: STUDENT_OF no está en el diseño. Sirve para comprobar que una "
                             "relación directa entre personas funciona sin tocar el código.")
 
-# Los IS_A del diseño (cada etiqueta -> su padre), más Apprenticeship (de prueba).
+# Los IS_A del diseño del 02/12/2026 (cada etiqueta -> su padre), más Apprenticeship (de prueba).
 JERARQUIA = {
-    "Creator": "Person", "Painter": "Creator", "Designer": "Creator",
-    "Birth": "Event", "Death": "Event", "Live": "Event", "Work": "Event", "Fund": "Event",
-    "Wedding": "Event", "Exposition": "Event", "Creation": "Event",
-    "Paint": "Creation", "Design": "Creation",
-    "Related": "Relationship", "Professional": "Relationship", "Friendship": "Relationship",
-    "Mentorship": "Relationship", "Marriage": "Related", "Filiation": "Related",
-    "Employement": "Professional", "coworking": "Professional",
+    "Creator": "Person", "Painter": "Creator", "Designer": "Creator", "Sculptor": "Creator",
+    "BussinnesMan": "Person",
+    "Company": "Organization", "EducationalCenter": "Organization", "Association": "Organization",
+    "Man-made": "HeritageItem", "Natural": "HeritageItem",
+    "Artistic": "Man-made", "Design": "Man-made", "Document": "Man-made",
+    "Painting": "Artistic", "Sculpture": "Artistic", "Drawing": "Artistic",
+    "Furniture": "Design", "Toy": "Design", "Poster": "Design", "Light": "Design", "Textile": "Design",
+    "Organic": "Natural", "Inorganic": "Natural",
+    "Birth": "Event", "Death": "Event", "Founding": "Event", "Wedding": "Event", "Divorce": "Event",
+    "Exhibition": "Event", "Creation": "Event", "BussinessTransaction": "Event", "Critique": "Event",
+    "Discovering": "Event",
+    "FamilyRelationship": "Relationship", "Professional": "Relationship", "Friendship": "Relationship",
+    "Mentorship": "Relationship", "Residence": "Relationship", "Influence": "Relationship",
+    "Marriage": "FamilyRelationship", "Filiation": "FamilyRelationship",
+    "Employement": "Professional", "Collaboration": "Professional", "Engagement": "Professional",
     "Book": "ExternalSource", "API": "ExternalSource", "Web": "ExternalSource",
     "Apprenticeship": "Professional",
     "_comentarioApprenticeship": COMENTARIO_PRUEBA_APRENDIZAJE,
 }
+# El tipo de obra (taxonomía de HeritageItem) según su autor.
+OBRA_DE = {"Painter": ["HeritageItem", "Man-made", "Artistic", "Painting"],
+           "Designer": ["HeritageItem", "Man-made", "Design", "Poster"],
+           "Creator": ["HeritageItem", "Man-made", "Artistic", "Drawing"]}
+# (castellano, valenciano, inglés) de los materiales y las técnicas.
+MATERIALES = [("Óleo sobre lienzo", "Oli sobre llenç", "Oil on canvas"), ("Papel", "Paper", "Paper"),
+              ("Madera", "Fusta", "Wood")]
+TECNICAS = [("Pintura al óleo", "Pintura a l'oli", "Oil painting"), ("Litografía", "Litografia", "Lithography"),
+            ("Carboncillo", "Carbonet", "Charcoal")]
 
 NOMBRES_MUJER = ["Elena", "Amparo", "Carmela", "Rosario", "Vicenta", "Pilar", "Dolores", "Teresa", "Josefa",
                  "Inmaculada", "Remedios", "Encarna", "Leonor", "Matilde", "Consuelo", "Asunción", "Genoveva",
@@ -136,7 +154,7 @@ class GeneradorDatosEjemplo:
     Hay de todo lo que necesitan las pruebas: todos los tipos del diseño,
     varias relaciones entre el mismo par, caminos de 3 o más saltos,
     intermediarios con más de 10 entidades, relaciones que se ignoran
-    (PROMPTED, TRIGGERED, LED_TO), y los dos elementos de prueba que no están
+    (CAUSED, LED_TO), y los dos elementos de prueba que no están
     en el diseño (Apprenticeship y STUDENT_OF).
     """
 
@@ -174,6 +192,7 @@ class GeneradorDatosEjemplo:
         # El escenario va al final: no usa números al azar, así que no cambia
         # nada de lo anterior.
         self.__escenario_ana_ferrer()
+        self.__novedades(personas, obras)
         return {
             "_comentario": COMENTARIO,
             "jerarquia": dict(JERARQUIA),
@@ -275,12 +294,12 @@ class GeneradorDatosEjemplo:
         return ("Retrato de " + nombre, "Retrat de " + nombre, "Portrait of " + nombre)
 
     def __crear_lugares(self) -> None:
-        """15 lugares (Ubication): un país, 4 provincias y 10 municipios, con IS_IN."""
+        """15 lugares (Location): un país, 4 provincias y 10 municipios, con IS_IN."""
         por_nombre_y_nivel: dict[str, str] = {}
         for lugar in LUGARES:
             propiedades = {"name_es": lugar[0], "name_ca": lugar[1], "name_en": lugar[2], "adminLevel": lugar[3],
                            "coordinates": {"latitude": lugar[4], "longitude": lugar[5]}}
-            id_lugar = self.__nodo(["Ubication"], propiedades)
+            id_lugar = self.__nodo(["Location"], propiedades)
             por_nombre_y_nivel[lugar[0] + "|" + lugar[3]] = id_lugar
             if lugar[3] == "municipio":
                 self.__ciudades.append(id_lugar)
@@ -291,23 +310,31 @@ class GeneradorDatosEjemplo:
                 self.__relacion("IS_IN", id_lugar, por_nombre_y_nivel[lugar[6] + "|" + nivel_del_que_lo_contiene], {})
 
     def __crear_fuentes(self) -> None:
-        """Seis fuentes externas inventadas: dos de cada subtipo (Book, API, Web)."""
+        """Seis fuentes externas inventadas: dos de cada subtipo (Book, API, Web).
+        Cinco tienen fiabilidad (reliability); la última, no.
+        """
         libros = [("Diccionario de pintores levantinos", "978-84-0000-001-1", "Ediciones del Turia", "1998"),
                   ("Talleres y academias del siglo XIX", "978-84-0000-002-8", "Editorial Mediterránea", "2005")]
-        for libro in libros:
+        fiabilidad = [0.95, 0.9, 0.9, 0.85, 0.7]
+        for indice in range(len(libros)):
+            libro = libros[indice]
             self.__fuentes.append(self.__nodo(["ExternalSource", "Book"], {
                 "name": libro[0], "url": "", "lastUpdated": libro[3] + "-01-01", "isAutomated": False,
-                "ISBN": libro[1], "Editorial": libro[2], "Published": libro[3]}))
+                "reliability": fiabilidad[indice], "ISBN": libro[1], "publisher": libro[2], "published": libro[3]}))
         apis = ["Catálogo Digital de Patrimonio", "Registro de Bienes Culturales"]
         for indice in range(len(apis)):
             self.__fuentes.append(self.__nodo(["ExternalSource", "API"], {
                 "name": apis[indice], "url": "https://example.org/api/fuente" + str(indice + 1),
-                "lastUpdated": "2026-10-0" + str(indice + 1), "isAutomated": True}))
+                "lastUpdated": "2026-10-0" + str(indice + 1), "isAutomated": True,
+                "reliability": fiabilidad[2 + indice]}))
         webs = ["Archivo de la Academia", "Enciclopedia del Arte Valenciano"]
         for indice in range(len(webs)):
-            self.__fuentes.append(self.__nodo(["ExternalSource", "Web"], {
+            propiedades: dict[str, Any] = {
                 "name": webs[indice], "url": "https://example.org/web/fuente" + str(indice + 1),
-                "lastUpdated": "2026-09-1" + str(indice), "isAutomated": False, "scrapable": indice == 0}))
+                "lastUpdated": "2026-09-1" + str(indice), "isAutomated": False, "scrapable": indice == 0}
+            if indice == 0:
+                propiedades["reliability"] = fiabilidad[4]
+            self.__fuentes.append(self.__nodo(["ExternalSource", "Web"], propiedades))
 
     def __situar_organizaciones(self, organizaciones: list[str]) -> None:
         """Cada organización está en un municipio (LOCATED_IN)."""
@@ -363,7 +390,7 @@ class GeneradorDatosEjemplo:
             primero = miembros[6 + indice]
             segundo = miembros[(7 + indice * 2) % len(miembros)]
             if primero != segundo:
-                self.__intermediario(["Relationship", "Professional", "coworking"],
+                self.__intermediario(["Relationship", "Professional", "Collaboration"],
                                      [(primero, self.__segun_genero(primero, "colaboradora", "colaborador")),
                                       (segundo, self.__segun_genero(segundo, "colaboradora", "colaborador"))],
                                      (comienzo + 2, comienzo + 6), grupo["ciudad"], grupo["organizacion"], None)
@@ -375,13 +402,16 @@ class GeneradorDatosEjemplo:
                                   (segundo, self.__segun_genero(segundo, "amiga", "amigo"))],
                                  None, None, None, None)
         # El mismo par con dos relaciones: el maestro y su primer discípulo también colaboran.
-        self.__intermediario(["Relationship", "Professional", "coworking"],
+        self.__intermediario(["Relationship", "Professional", "Collaboration"],
                              [(maestro, self.__segun_genero(maestro, "colaboradora", "colaborador")),
                               (miembros[0], self.__segun_genero(miembros[0], "colaboradora", "colaborador"))],
                              (comienzo + 8, comienzo + 12), grupo["ciudad"], None, None)
 
     def __crear_obras_de_los_grupos(self, grupos: list[dict[str, Any]], obras: list[str]) -> None:
-        """Cada obra la crea alguien de un grupo (evento Creation, Paint o Design)."""
+        """Cada obra la crea alguien de un grupo (evento Creation, con CREATED).
+        La obra recibe su tipo según el autor (pintura, cartel o dibujo), un
+        material y una técnica.
+        """
         for indice in range(len(obras)):
             obra = obras[indice]
             grupo = grupos[indice % len(grupos)]
@@ -392,24 +422,22 @@ class GeneradorDatosEjemplo:
                 coautor = random.choice(autores)
                 if coautor != autor:
                     participantes.append((coautor, self.__segun_genero(coautor, "coautora", "coautor")))
-            etiquetas = ["Event", "Creation"]
+            clase = "Creator"
             if self.__tiene_etiqueta(autor, "Painter"):
-                etiquetas = ["Event", "Creation", "Paint"]
+                clase = "Painter"
             elif self.__tiene_etiqueta(autor, "Designer"):
-                etiquetas = ["Event", "Creation", "Design"]
+                clase = "Designer"
+            self.__nodo_por_id(obra)["etiquetas"] = list(OBRA_DE[clase])
             anio = grupo["comienzo"] + random.randint(0, 25)
             titulo = self.__nombres[obra]
             nombres = ("Creación de «" + titulo + "»", "Creació de «" + titulo + "»", "Creation of «" + titulo + "»")
-            id_evento = self.__evento(etiquetas, nombres, participantes, (anio, anio), grupo["ciudad"], str(anio), None)
-            self.__relacion("PRODUCED", id_evento, obra, {})
-            # En el diseño, Creation tiene PRODUCED y CREATE hacia la obra. Algunas
-            # creaciones usan las dos: la obra no debe salir dos veces.
-            if indice % 5 == 0:
-                self.__relacion("CREATE", id_evento, obra, {})
+            id_evento = self.__evento(["Event", "Creation"], nombres, participantes, (anio, anio), grupo["ciudad"],
+                                      None)
+            self.__relacion("CREATED", id_evento, obra, {})
 
     def __relaciones_entre_grupos(self, personas: list[str], grupos: list[dict[str, Any]]) -> None:
         """Matrimonios (y bodas), filiaciones, parentescos, amistades y otras
-        relaciones entre personas de distintos grupos. También LED_TO y TRIGGERED,
+        relaciones entre personas de distintos grupos. También LED_TO y CAUSED,
         que se ignoran.
         """
         # La primera persona (n1) se casa con su primer discípulo, con quien
@@ -425,7 +453,7 @@ class GeneradorDatosEjemplo:
             otra = parejas[indice][1]
             anio = random.randint(1885, 1915)
             id_matrimonio = self.__intermediario(
-                ["Relationship", "Related", "Marriage"],
+                ["Relationship", "FamilyRelationship", "Marriage"],
                 [(una, self.__segun_genero(una, "esposa", "esposo")), (otra, self.__segun_genero(otra, "esposa", "esposo"))],
                 (anio, anio + random.randint(10, 40)), random.choice(self.__ciudades), None, None)
             if indice < 8:
@@ -439,17 +467,17 @@ class GeneradorDatosEjemplo:
                            "Boda de " + self.__nombres[una] + " i " + self.__nombres[otra],
                            "Wedding of " + self.__nombres[una] + " and " + self.__nombres[otra])
                 id_boda = self.__evento(["Event", "Wedding"], nombres, participantes, (anio, anio),
-                                        random.choice(self.__ciudades), str(anio), None)
-                self.__relacion("TRIGGERED", id_boda, id_matrimonio, {})
+                                        random.choice(self.__ciudades), None)
+                self.__relacion("CAUSED", id_boda, id_matrimonio, {})
         for indice in range(12):
             madre_o_padre = personas[random.randint(0, 59)]
             hija_o_hijo = personas[random.randint(60, NUMERO_PERSONAS - 1)]
-            self.__intermediario(["Relationship", "Related", "Filiation"],
+            self.__intermediario(["Relationship", "FamilyRelationship", "Filiation"],
                                  [(madre_o_padre, self.__segun_genero(madre_o_padre, "madre", "padre")),
                                   (hija_o_hijo, self.__segun_genero(hija_o_hijo, "hija", "hijo"))],
                                  None, None, None, None)
         for indice in range(3):
-            self.__pareja_de_personas(personas, ["Relationship", "Related"], "prima", "primo")
+            self.__pareja_de_personas(personas, ["Relationship", "FamilyRelationship"], "prima", "primo")
         for indice in range(15):
             id_amistad = self.__pareja_de_personas(personas, ["Relationship", "Friendship"], "amiga", "amigo")
             if indice < 3:
@@ -469,7 +497,7 @@ class GeneradorDatosEjemplo:
                                     None, None, None, None)
 
     def __fundaciones(self, organizaciones: list[str], personas: list[str]) -> None:
-        """Cada organización tiene un evento Fund con sus fundadores (CREATE)."""
+        """Cada organización tiene un evento Founding con sus fundadores (FOUNDED)."""
         for id_organizacion in organizaciones:
             fundadores = [random.choice(personas)]
             if random.random() < 0.4:
@@ -482,9 +510,9 @@ class GeneradorDatosEjemplo:
             anio = random.randint(1860, 1900)
             nombre = self.__nombres[id_organizacion]
             nombres = ("Fundación de " + nombre, "Fundació de " + nombre, "Founding of " + nombre)
-            id_evento = self.__evento(["Event", "Fund"], nombres, participantes, (anio, anio),
-                                      self.__ciudad_de_organizacion[id_organizacion], str(anio), None)
-            self.__relacion("CREATE", id_evento, id_organizacion, {})
+            id_evento = self.__evento(["Event", "Founding"], nombres, participantes, (anio, anio),
+                                      self.__ciudad_de_organizacion[id_organizacion], None)
+            self.__relacion("FOUNDED", id_evento, id_organizacion, {})
 
     def __exposiciones(self, organizaciones: list[str], obras: list[str], personas: list[str]) -> None:
         """8 exposiciones con 2-5 obras y una comisaria, y una muy grande con 12
@@ -500,26 +528,25 @@ class GeneradorDatosEjemplo:
             anio = random.randint(1895, 1935)
             nombre_sede = self.__nombres[sede]
             nombres = ("Exposición en " + nombre_sede, "Exposició a " + nombre_sede, "Exhibition at " + nombre_sede)
-            id_evento = self.__evento(["Event", "Exposition"], nombres,
+            id_evento = self.__evento(["Event", "Exhibition"], nombres,
                                       [(comisario, self.__segun_genero(comisario, "comisaria", "comisario"))],
-                                      (anio, anio), None, str(anio), sede)
+                                      (anio, anio), None, sede)
             for obra in expuestas:
-                self.__relacion("IS_EXPOSED", id_evento, obra, {})
+                self.__relacion("EXHIBITED", id_evento, obra, {})
 
     def __trabajos(self, organizaciones: list[str], personas: list[str]) -> None:
-        """20 eventos Work: una persona trabaja en una organización."""
+        """20 empleos (Employement) de una persona en una organización (HOSTED_BY)."""
         for indice in range(20):
             trabajador = random.choice(personas)
             lugar_de_trabajo = random.choice(organizaciones)
             anio = random.randint(1890, 1935)
-            nombre = self.__nombres[lugar_de_trabajo]
-            nombres = ("Trabajo en " + nombre, "Treball a " + nombre, "Work at " + nombre)
-            self.__evento(["Event", "Work"], nombres, [(trabajador, random.choice(ACTIVIDADES_TRABAJO))],
-                          (anio, anio + random.randint(1, 6)), None, str(anio), lugar_de_trabajo)
+            self.__intermediario(["Relationship", "Professional", "Employement"],
+                                 [(trabajador, random.choice(ACTIVIDADES_TRABAJO))],
+                                 (anio, anio + random.randint(1, 6)), None, lugar_de_trabajo, None)
 
     def __eventos_generales(self, personas: list[str]) -> None:
         """Dos congresos con 14 asistentes (más del límite) y tres tertulias
-        con 4 (co-participación en un evento). Una mentoría PROMPTED la primera tertulia.
+        con 4 (co-participación en un evento). Una relación CAUSED la tercera tertulia.
         """
         for indice in range(5):
             numero = 4
@@ -536,34 +563,31 @@ class GeneradorDatosEjemplo:
                 participantes.append((asistente, "asistente"))
             anio = random.randint(1895, 1925)
             id_evento = self.__evento(["Event"], nombres, participantes, (anio, anio),
-                                      random.choice(self.__ciudades), str(anio), None)
+                                      random.choice(self.__ciudades), None)
             if indice == 2:
                 for relacion in self.__relaciones:
                     if relacion["tipo"] == "HAS_ROLE_IN" and relacion["desde"] == asistentes[0]:
-                        self.__relacion("PROMPTED", relacion["hasta"], id_evento, {})
+                        self.__relacion("CAUSED", relacion["hasta"], id_evento, {})
                         break
 
     def __vidas(self, personas: list[str]) -> None:
-        """Nacimiento de todas, defunción de la mayoría y residencia de la mitad
-        (Birth, Death y Live: no crean relaciones, van al detalle).
+        """Nacimiento de todas, defunción de la mayoría (Birth y Death: no
+        crean relaciones, van al detalle) y residencia de la mitad (Residence,
+        una Relationship con la persona y el lugar).
         """
         for persona in personas:
             nacimiento = random.randint(1840, 1895)
             nombre = self.__nombres[persona]
             self.__evento(["Event", "Birth"], ("Nacimiento de " + nombre, "Naixement de " + nombre, "Birth of " + nombre),
-                          [(persona, "")], (nacimiento, nacimiento), random.choice(self.__ciudades),
-                          str(nacimiento), None)
+                          [(persona, "")], (nacimiento, nacimiento), random.choice(self.__ciudades), None)
             if random.random() < 0.5:
                 desde = nacimiento + random.randint(20, 30)
-                self.__evento(["Event", "Live"], ("Residencia de " + nombre, "Residència de " + nombre,
-                                                  "Residence of " + nombre),
-                              [(persona, "")], (desde, desde + random.randint(5, 30)),
-                              random.choice(self.__ciudades), None, None)
+                self.__intermediario(["Relationship", "Residence"], [(persona, "residente")],
+                                     (desde, desde + random.randint(5, 30)), random.choice(self.__ciudades), None, None)
             if random.random() < 0.7:
                 defuncion = nacimiento + random.randint(50, 85)
                 self.__evento(["Event", "Death"], ("Defunción de " + nombre, "Defunció de " + nombre, "Death of " + nombre),
-                              [(persona, "")], (defuncion, defuncion), random.choice(self.__ciudades),
-                              str(defuncion), None)
+                              [(persona, "")], (defuncion, defuncion), random.choice(self.__ciudades), None)
 
     def __alumnos_de_prueba(self, grupos: list[dict[str, Any]]) -> None:
         """Relaciones DIRECTAS STUDENT_OF (de prueba, no están en el diseño):
@@ -611,7 +635,7 @@ class GeneradorDatosEjemplo:
                     "externalId": "REF-" + str(numero_de_referencia).rjust(5, "0")})
                 numero_de_referencia = numero_de_referencia + 1
         for nodo in list(self.__nodos):
-            es_relacion_o_evento = "Relationship" in nodo["etiquetas"] or "Exposition" in nodo["etiquetas"]
+            es_relacion_o_evento = "Relationship" in nodo["etiquetas"] or "Exhibition" in nodo["etiquetas"]
             if es_relacion_o_evento and random.random() < 0.1:
                 self.__relacion("HAS_EXTERNAL_SOURCE", nodo["id"], random.choice(self.__fuentes), {
                     "dateUpdated": "2026-10-01", "externalId": "REF-" + str(numero_de_referencia).rjust(5, "0")})
@@ -620,7 +644,7 @@ class GeneradorDatosEjemplo:
     # ───────────── Escenario fijo del ejemplo de relevancia ─────────────
 
     def __escenario_ana_ferrer(self) -> None:
-        """El ejemplo de escenarioAna() de docs/prototipo_relevancia_v4.mjs con
+        """El ejemplo de escenarioAna() de docs/prototipo_relevancia_v5_1.mjs con
         nombres inventados:
 
           Ana Ferrer (pintora, la central del ejemplo)
@@ -653,14 +677,15 @@ class GeneradorDatosEjemplo:
                                                           "name_en": "Valencia Workshop"}, False)
         self.__entidad_fija(ID_MUSEO, ["Organization"], {"name_es": "Museo de la Ciudad", "name_ca": "Museu de la Ciutat",
                                                          "name_en": "City Museum"}, False)
-        self.__entidad_fija(ID_HUERTA, ["HeritageItem"], {"name_es": "Huerta", "name_ca": "Horta", "name_en": "Orchard",
-                                                          "dimensions": "60 × 80 cm"}, False)
-        self.__entidad_fija(ID_RETRATO, ["HeritageItem"], {"name_es": "Retrato", "name_ca": "Retrat",
-                                                           "name_en": "Portrait", "dimensions": "50 × 40 cm"}, False)
-        self.__entidad_fija(ID_PASEO, ["HeritageItem"], {"name_es": "Paseo", "name_ca": "Passeig", "name_en": "Stroll",
-                                                         "dimensions": "70 × 100 cm"}, False)
-        self.__entidad_fija(ID_TARDIA, ["HeritageItem"], {"name_es": "Tardía", "name_ca": "Tardana", "name_en": "Late",
-                                                          "dimensions": "65 × 90 cm"}, False)
+        pintura = OBRA_DE["Painter"]
+        self.__entidad_fija(ID_HUERTA, list(pintura), {"name_es": "Huerta", "name_ca": "Horta", "name_en": "Orchard",
+                                                       "dimensions": "60 × 80 cm"}, False)
+        self.__entidad_fija(ID_RETRATO, list(pintura), {"name_es": "Retrato", "name_ca": "Retrat",
+                                                        "name_en": "Portrait", "dimensions": "50 × 40 cm"}, False)
+        self.__entidad_fija(ID_PASEO, list(pintura), {"name_es": "Paseo", "name_ca": "Passeig", "name_en": "Stroll",
+                                                      "dimensions": "70 × 100 cm"}, False)
+        self.__entidad_fija(ID_TARDIA, list(pintura), {"name_es": "Tardía", "name_ca": "Tardana", "name_en": "Late",
+                                                       "dimensions": "65 × 90 cm"}, False)
         relleno = self.__personas_de_relleno()
 
         # Relaciones declaradas (nodos Relationship).
@@ -668,7 +693,7 @@ class GeneradorDatosEjemplo:
                              (1905, 1915), None, None, None)
         self.__intermediario(["Relationship", "Friendship"], [(ID_LUIS, "amigo"), (ID_MARTA, "amiga")],
                              (1906, 1915), None, None, None)
-        self.__intermediario(["Relationship", "Related", "Marriage"], [(ID_LUIS, "esposo"), (ID_PEDRO, "esposo")],
+        self.__intermediario(["Relationship", "FamilyRelationship", "Marriage"], [(ID_LUIS, "esposo"), (ID_PEDRO, "esposo")],
                              (1907, 1915), None, None, None)
         self.__intermediario(["Relationship", "Mentorship"], [(ID_JOAQUIN, "maestro"), (ID_ANA, "aprendiz")],
                              (1900, 1910), None, None, None)
@@ -682,10 +707,10 @@ class GeneradorDatosEjemplo:
         self.__obra_fija(ID_LUIS, "autor", ID_RETRATO, "Retrato", 1910)
         self.__obra_fija(ID_JOAQUIN, "autor", ID_PASEO, "Paseo", 1905)
         self.__obra_fija(ID_JOAQUIN, "autor", ID_TARDIA, "Tardía", 1945)
-        id_exposicion = self.__evento(["Event", "Exposition"], ("Huerta en el Museo de la Ciudad",
+        id_exposicion = self.__evento(["Event", "Exhibition"], ("Huerta en el Museo de la Ciudad",
                                                                "Horta al Museu de la Ciutat", "Orchard at the City Museum"),
-                                      [], (1912, 1912), None, "1912", ID_MUSEO)
-        self.__relacion("IS_EXPOSED", id_exposicion, ID_HUERTA, {})
+                                      [], (1912, 1912), None, ID_MUSEO)
+        self.__relacion("EXHIBITED", id_exposicion, ID_HUERTA, {})
 
         # Exposiciones con varias personas (coincidencias).
         for indice in range(5):
@@ -694,6 +719,64 @@ class GeneradorDatosEjemplo:
         self.__exposicion_colectiva(1909, [ID_ANA, ID_MARTA] + relleno[21:25])
         self.__exposicion_colectiva(1911, [ID_ANA, ID_MARTA] + relleno[0:38])
         self.__exposicion_colectiva(1913, [ID_ANA, ID_PEDRO] + relleno[0:10])
+
+    # ───────────── Novedades del diseño del 02/12/2026 ─────────────
+
+    def __novedades(self, personas: list[str], obras: list[str]) -> None:
+        """Un caso de cada novedad del diseño del 02/12, sin azar y al final
+        (no cambia nada de lo anterior): una escultora y un empresario,
+        materiales y técnicas de dos obras, una influencia (con la obra que
+        influyó, por INFLUENCED con «rol»), una crítica (CRITITIZED), una
+        compraventa, el descubrimiento de una pieza natural (DISCOVERED), un
+        documento que trata de una obra (REFERENCE), un encargo y un divorcio.
+        """
+        escultora = self.__nodo(["Person", "Creator", "Sculptor"], {"name": "Vicenta", "lastName": "Tormo Ortells"})
+        self.__nombres[escultora] = "Vicenta Tormo Ortells"
+        empresario = self.__nodo(["Person", "BussinnesMan"], {"name": "Gaspar", "lastName": "Mascarell Vidal"})
+        self.__nombres[empresario] = "Gaspar Mascarell Vidal"
+        materiales: list[str] = []
+        for material in MATERIALES:
+            materiales.append(self.__nodo(["Material"], {"name_es": material[0], "name_ca": material[1],
+                                                        "name_en": material[2]}))
+        tecnicas: list[str] = []
+        for tecnica in TECNICAS:
+            tecnicas.append(self.__nodo(["Technique"], {"name_es": tecnica[0], "name_ca": tecnica[1],
+                                                       "name_en": tecnica[2]}))
+        for indice in range(2):
+            self.__relacion("MADE_OF_MATERIAL", obras[indice], materiales[indice], {})
+            self.__relacion("APPLIED_TECHNIQUE", obras[indice], tecnicas[indice], {})
+        id_influencia = self.__intermediario(["Relationship", "Influence"], [(personas[0], "influyente"),
+                                                                            (personas[1], "influida")],
+                                             (1900, 1910), None, None, None)
+        self.__relacion("INFLUENCED", id_influencia, obras[0], {"rol": "obra que influyó"})
+        id_critica = self.__evento(["Event", "Critique"], ("Crítica de " + self.__nombres[obras[1]],
+                                                           "Crítica de " + self.__nombres[obras[1]],
+                                                           "Review of " + self.__nombres[obras[1]]),
+                                   [(personas[2], "crítica")], (1912, 1912), None, None)
+        self.__relacion("CRITITIZED", id_critica, obras[1], {})
+        self.__evento(["Event", "BussinessTransaction"], ("Venta de " + self.__nombres[obras[2]],
+                                                          "Venda de " + self.__nombres[obras[2]],
+                                                          "Sale of " + self.__nombres[obras[2]]),
+                      [(personas[3], "vendedor"), (empresario, "comprador"), (obras[2], "obra")], (1915, 1915), None, None)
+        pieza = self.__nodo(["HeritageItem", "Natural", "Inorganic"], {"name_es": "Geoda del barranco",
+                                                                      "name_ca": "Geoda del barranc",
+                                                                      "name_en": "Ravine geode"})
+        self.__nombres[pieza] = "Geoda del barranco"
+        self.__relacion("CONSIST_OF_MATERIAL", pieza, materiales[2], {})
+        id_hallazgo = self.__evento(["Event", "Discovering"], ("Descubrimiento de la geoda", "Descobriment de la geoda",
+                                                               "Discovery of the geode"),
+                                    [(escultora, "descubridora")], (1920, 1920), None, None)
+        self.__relacion("DISCOVERED", id_hallazgo, pieza, {})
+        documento = self.__nodo(["HeritageItem", "Man-made", "Document"], {
+            "name_es": "Carta sobre " + self.__nombres[obras[0]], "name_ca": "Carta sobre " + self.__nombres[obras[0]],
+            "name_en": "Letter about " + self.__nombres[obras[0]]})
+        self.__nombres[documento] = "Carta sobre " + self.__nombres[obras[0]]
+        self.__relacion("REFERENCE", documento, obras[0], {})
+        self.__intermediario(["Relationship", "Professional", "Engagement"], [(empresario, "mecenas"),
+                                                                             (escultora, "artista")],
+                             (1921, 1922), None, None, None)
+        self.__evento(["Event", "Divorce"], ("Divorcio", "Divorci", "Divorce"),
+                      [(personas[4], "cónyuge"), (personas[5], "cónyuge")], (1925, 1925), None, None)
 
     def __entidad_fija(self, id_entidad: str, etiquetas: list[str], propiedades: dict[str, Any], es_mujer: bool) -> None:
         """(Privado) Una entidad del escenario, con su id fijo."""
@@ -724,11 +807,11 @@ class GeneradorDatosEjemplo:
         return ids
 
     def __obra_fija(self, autor: str, rol: str, obra: str, titulo: str, anio: int) -> None:
-        """(Privado) La creación (Event:Creation:Paint) de una obra del escenario."""
-        id_evento = self.__evento(["Event", "Creation", "Paint"], ("Pintura de " + titulo, "Pintura de " + titulo,
-                                                                  "Painting of " + titulo),
-                                  [(autor, rol)], (anio, anio), None, None, None)
-        self.__relacion("PRODUCED", id_evento, obra, {})
+        """(Privado) La creación (Event:Creation, con CREATED) de una obra del escenario."""
+        id_evento = self.__evento(["Event", "Creation"], ("Pintura de " + titulo, "Pintura de " + titulo,
+                                                          "Painting of " + titulo),
+                                  [(autor, rol)], (anio, anio), None, None)
+        self.__relacion("CREATED", id_evento, obra, {})
 
     def __exposicion_colectiva(self, anio: int, participantes: list[str]) -> None:
         """(Privado) Una exposición con varias personas y nada más (así su
@@ -738,10 +821,10 @@ class GeneradorDatosEjemplo:
         for participante in participantes:
             con_rol.append((participante, self.__segun_genero(participante, "expositora", "expositor")))
         numero = str(len(participantes))
-        self.__evento(["Event", "Exposition"], ("Exposición colectiva de " + str(anio) + " (" + numero + " artistas)",
+        self.__evento(["Event", "Exhibition"], ("Exposición colectiva de " + str(anio) + " (" + numero + " artistas)",
                                                 "Exposició col·lectiva de " + str(anio) + " (" + numero + " artistes)",
                                                 "Group exhibition " + str(anio) + " (" + numero + " artists)"),
-                      con_rol, (anio, anio), None, str(anio), None)
+                      con_rol, (anio, anio), None, None)
 
     # ───────────── Ayudas ─────────────
 
@@ -752,12 +835,11 @@ class GeneradorDatosEjemplo:
         id_nodo = self.__nodo(etiquetas, {}, comentario)
         for participante in participantes:
             self.__relacion("HAS_ROLE_IN", participante[0], id_nodo, {"role": participante[1]})
-        self.__completar(id_nodo, periodo, lugar, None, organizacion)
+        self.__completar(id_nodo, periodo, lugar, organizacion)
         return id_nodo
 
     def __evento(self, etiquetas: list[str], nombres: tuple[str, str, str], participantes: list[tuple[str, str]],
-                 periodo: tuple[int, int] | None, lugar: str | None, fecha: str | None,
-                 organizacion: str | None) -> str:
+                 periodo: tuple[int, int] | None, lugar: str | None, organizacion: str | None) -> str:
         """(Privado) Un nodo Event (o subtipo) con PARTICIPATES_IN de cada persona."""
         id_nodo = self.__nodo(etiquetas, {"name_es": nombres[0], "name_ca": nombres[1], "name_en": nombres[2]})
         for participante in participantes:
@@ -765,29 +847,26 @@ class GeneradorDatosEjemplo:
             if participante[1] != "":
                 propiedades = {"role": participante[1]}
             self.__relacion("PARTICIPATES_IN", participante[0], id_nodo, propiedades)
-        self.__completar(id_nodo, periodo, lugar, fecha, organizacion)
+        self.__completar(id_nodo, periodo, lugar, organizacion)
         return id_nodo
 
     def __completar(self, id_nodo: str, periodo: tuple[int, int] | None, lugar: str | None,
-                    fecha: str | None, organizacion: str | None) -> None:
-        """(Privado) Periodo (OCURRED_DURING), lugar (TOOK_PLACE_AT) y
-        organización (OCURRED_AT) de un intermediario. La fecha ("date") va en
-        TOOK_PLACE_AT y OCURRED_AT, como en el diseño.
+                    organizacion: str | None) -> None:
+        """(Privado) Periodo (OCURRED_DURING, con startDate y endDate), lugar
+        (TOOK_PLACE_AT, hacia un Location) y organización que lo acoge
+        (HOSTED_BY) de un intermediario.
         """
-        propiedades_fecha: dict[str, Any] = {}
-        if fecha is not None:
-            propiedades_fecha = {"date": fecha}
         if periodo is not None:
             descripcion = ""
             if periodo[0] != periodo[1]:
                 descripcion = "Entre " + str(periodo[0]) + " y " + str(periodo[1])
-            id_periodo = self.__nodo(["Period"], {"from": str(periodo[0]), "to": str(periodo[1]),
+            id_periodo = self.__nodo(["Period"], {"startDate": str(periodo[0]), "endDate": str(periodo[1]),
                                                   "description": descripcion})
             self.__relacion("OCURRED_DURING", id_nodo, id_periodo, {})
         if lugar is not None:
-            self.__relacion("TOOK_PLACE_AT", id_nodo, lugar, dict(propiedades_fecha))
+            self.__relacion("TOOK_PLACE_AT", id_nodo, lugar, {})
         if organizacion is not None:
-            self.__relacion("OCURRED_AT", id_nodo, organizacion, dict(propiedades_fecha))
+            self.__relacion("HOSTED_BY", id_nodo, organizacion, {})
 
     def __nodo(self, etiquetas: list[str], propiedades: dict[str, Any], comentario: str | None = None) -> str:
         """(Privado) Añade un nodo y devuelve su id (n1, n2...)."""

@@ -1,9 +1,11 @@
 @startuml sec_filtrar
-' Operaciones: filtrar un tipo y cambiar la disposición.
+' Operaciones: filtrar un tipo, mostrar u ocultar los deducidos y cambiar
+' la disposición (v5).
 !include estilo.iuml
 actor Usuario
 participant ":Controlador\nExploracion" as CTRL
 participant ":Filtro\nVisualizacion" as FIL
+participant ":Gestor\nSubgrafos" as GES
 participant ":EscenaGrafo" as ESC
 
 == Filtrar un tipo (leyenda) ==
@@ -17,6 +19,14 @@ loop cada nodo y enlace
   ESC -> ESC : setVisible(...)
 end
 deactivate ESC
+deactivate CTRL
+
+== «Mostrar deducidos» ==
+Usuario -> CTRL : alternarDeducidos(mostrar)
+activate CTRL
+CTRL -> GES : setMostrarDeducidos(mostrar)
+CTRL -> CTRL : ~#cargarSubgrafo(id, false)
+note right : se repite la selección,\nsin peticiones
 deactivate CTRL
 
 == Cambiar la disposición ==

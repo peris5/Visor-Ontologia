@@ -1,9 +1,16 @@
 @startuml paquetes
-' Paquetes y dependencias (de los import). En rojo, las que forman ciclo.
+' Paquetes y dependencias, sacados de los import del código de la v5
+' (sin las pruebas). En rojo, las que forman ciclo.
+'  - Cliente: logica -> datos (GestorSubgrafos y ConstructorSubgrafo usan
+'    RepositorioVecindario) y datos -> logica (RepositorioVecindario usa
+'    PaletaColores y NormalizadorCredibilidad).
+'  - Servidor: ya no hay ciclo (AlmacenRelevancias no existe).
+'    servidor/modelo solo lo usa datos/fabrica_entidades.py.
 !include estilo.iuml
 
 package "Navegador (src/)" {
   package aplicacion
+  package laboratorio
   package interfaz
   package vista3d
   package logica
@@ -14,8 +21,9 @@ package "Navegador (src/)" {
 package "Servidor (servidor/)" {
   package "app.py" as app
   package api
-  package "logica " as slogica
+  package simulacion
   package "datos " as sdatos
+  package "logica " as slogica
   package "modelo " as smodelo
 }
 
@@ -23,6 +31,10 @@ aplicacion ..> interfaz
 aplicacion ..> vista3d
 aplicacion ..> logica
 aplicacion ..> datos
+laboratorio ..> interfaz
+laboratorio ..> logica
+laboratorio ..> datos
+laboratorio ..> modelo
 interfaz ..> logica
 interfaz ..> vista3d
 interfaz ..> modelo
@@ -36,11 +48,11 @@ datos ..> logica #red
 app ..> api
 app ..> sdatos
 app ..> slogica
+app ..> simulacion
 api ..> slogica
-api ..> smodelo
+simulacion ..> sdatos
+sdatos ..> slogica
 sdatos ..> smodelo
-sdatos ..> slogica #red
-slogica ..> sdatos #red
 
 datos -[#2F5FA7,bold]-> app : HTTP
 @enduml

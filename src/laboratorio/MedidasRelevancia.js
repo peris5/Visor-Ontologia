@@ -14,6 +14,15 @@ import { Estadistica } from './Estadistica.js';
  * De cada medida guarda también las entidades que ENTRAN, con sus números,
  * sus padres y su explicación: así se ve por qué ha entrado cada una.
  *
+ * Con los datos simulados grandes con credibilidad simulada, algunas
+ * relaciones son registros FALSOS inventados a propósito (falsoSimulado).
+ * Entonces se añaden las medidas con la verdad del generador (como
+ * docs/simulacion/comprobar_v5.mjs): maestros, alumnos y amigos ciertos
+ * dentro; maestros, amigos y atribuciones falsos dentro; obras de maestros
+ * falsos dentro; y, de los maestros y amigos que entran, cuántos son ciertos.
+ * Un maestro (o amigo) es cierto si alguna de sus mentorías (o amistades) con
+ * la central lo es; falso, si todas son falsas y no es cierto por otro lado.
+ *
  * Los nombres de los tipos (Mentorship, Creation...) están aquí porque
  * definen qué se mide. Se aplican con herencia (Paint cuenta como Creation) y
  * con tiposEquivalentes (STUDENT_OF cuenta como Mentorship). El cálculo de la
@@ -28,12 +37,14 @@ export class MedidasRelevancia {
   static ETIQUETA_CREADORA = "Creator";
   // Cuántos padres se escriben de cada entidad que entra.
   static MAX_PADRES = 5;
+  // Un nodo es dudoso si menos de la mitad de su fuerza viene de datos creíbles.
+  static K_DUDOSO = 0.5;
 
   // Las medidas, en el orden en que se enseñan, con lo que se espera de
   // cada una (minimo o maximo en % de los que entran).
   static MEDIDAS = Object.freeze([
-    { clave: "maestros", nombre: "Maestros dentro", minimo: 95 },
-    { clave: "alumnos", nombre: "Alumnos dentro", minimo: 90 },
+    { clave: "maestros", nombre: "Maestros dentro", minimo: 95, conFuera: true },
+    { clave: "alumnos", nombre: "Alumnos dentro", minimo: 90, conFuera: true },
     { clave: "obrasPropias", nombre: "Obras propias dentro" },
     { clave: "obrasMaestroEpoca", nombre: "Obras del maestro de su época" },
     { clave: "obrasMaestroPosteriores", nombre: "Obras del maestro muy posteriores" },
@@ -43,6 +54,17 @@ export class MedidasRelevancia {
     { clave: "companeros", nombre: "Compañeros solo por una organización grande", maximo: 1 },
     { clave: "coexpuestas", nombre: "Obras coexpuestas de otros autores" },
     { clave: "soloCoincidencias", nombre: "Personas solo por coincidencias" }
+  ]);
+
+  // Las medidas con la verdad del generador (solo si hay registros falsos).
+  static MEDIDAS_VERDAD = Object.freeze([
+    { clave: "maestrosCiertos", nombre: "Maestros ciertos dentro", conFuera: true },
+    { clave: "alumnosCiertos", nombre: "Alumnos ciertos dentro", conFuera: true },
+    { clave: "amigosCiertos", nombre: "Amigos artistas ciertos dentro" },
+    { clave: "maestrosFalsos", nombre: "Maestros FALSOS dentro" },
+    { clave: "obrasMaestrosFalsos", nombre: "Obras de maestros falsos dentro" },
+    { clave: "amigosFalsos", nombre: "Amigos FALSOS dentro" },
+    { clave: "atribucionesFalsas", nombre: "Atribuciones FALSAS dentro" }
   ]);
 
   #piezas;
@@ -55,6 +77,9 @@ export class MedidasRelevancia {
   #clases;
   #origenes;
   #dibujados;
+  #credibilidades;
+  #dudosos;
+  #hayFalsos;
 
   /**
    * @param {Object} piezas - las de FabricaRelevancia.
@@ -69,14 +94,19 @@ export class MedidasRelevancia {
     this.#margenAnios = configuracion.margenAnios;
     this.#maxNodos = maxNodos;
     this.#medidas = new Map();
-    for (let i = 0; i < MedidasRelevancia.MEDIDAS.length; i++) {
-      this.#medidas.set(MedidasRelevancia.MEDIDAS[i].clave, { total: 0, dentro: 0, valores: [], entran: [] });
+    const todas = MedidasRelevancia.MEDIDAS.concat(MedidasRelevancia.MEDIDAS_VERDAD);
+    for (let i = 0; i < todas.length; i++) {
+      this.#medidas.set(todas[i].clave, { total: 0, dentro: 0, valores: [], entran: [], fuera: [],
+        conFuera: todas[i].conFuera === true });
     }
     this.#tamano = { centrales: 0, directos: [], candidatos: [], nodos: [], milisegundos: [], llenan: 0, empates: 0,
       vacias: 0, casiVacias: 0 };
     this.#clases = new Map();
     this.#origenes = new Map();
     this.#dibujados = 0;
+    this.#credibilidades = [];
+    this.#dudosos = 0;
+    this.#hayFalsos = false;
   }
 
   /**
@@ -90,10 +120,17 @@ export class MedidasRelevancia {
    */
   anotar(subgrafo, resultados, cache, directos, milisegundos) {
     const c = subgrafo.getEntidadCentral();
-    this.#anotarTamano(subgrafo, resultados, directos, milisegundos);
+    // El orden con el que entran (con cuotas y desempate), para el tamaño y
+    // para saber en qué puesto se queda cada uno que no entra.
+    const eleccion = this.#piezas.seleccionador.elegir(resultados, c.getId(), true, cache);
+    const puestos = new Map();
+    for (let i = 0; i < eleccion.elegibles.length; i++) {
+      puestos.set(eleccion.elegibles[i].getEntidad().getId(), i + 1);
+    }
+    const llena = this.#anotarTamano(subgrafo, resultados, directos, milisegundos, eleccion);
     this.#anotarComposicion(subgrafo);
 
-    const contexto = { c: c, subgrafo: subgrafo, resultados: resultados, cache: cache };
+    const contexto = { c: c, subgrafo: subgrafo, resultados: resultados, cache: cache, puestos: puestos, llena: llena };
     const propias = this.#vecinos(cache, c, MedidasRelevancia.TIPOS.CREACION, TipoEntidad.OBRA_DE_ARTE);
     const vecinosDeC = this.#todosLosVecinos(cache, c);
     const maestros = this.#conRol(cache, c, MedidasRelevancia.ROL_MAESTRO);
@@ -104,6 +141,7 @@ export class MedidasRelevancia {
     this.#anotarAmigos(maestros, vecinosDeC, contexto);
     this.#anotarCompaneros(vecinosDeC, contexto);
     this.#anotarCoincidencias(vecinosDeC, propias, obrasDeMaestros, contexto);
+    this.#anotarVerdad(propias, contexto);
   }
 
   /**
@@ -116,6 +154,13 @@ export class MedidasRelevancia {
     const filas = [];
     for (let i = 0; i < MedidasRelevancia.MEDIDAS.length; i++) {
       filas.push(this.#fila(MedidasRelevancia.MEDIDAS[i]));
+    }
+    if (this.#hayFalsos) {
+      for (let i = 0; i < MedidasRelevancia.MEDIDAS_VERDAD.length; i++) {
+        filas.push(this.#fila(MedidasRelevancia.MEDIDAS_VERDAD[i]));
+      }
+      filas.push(this.#filaDeCiertos("De los maestros que entran, los ciertos", "maestrosCiertos", "maestrosFalsos"));
+      filas.push(this.#filaDeCiertos("De los amigos que entran, los ciertos", "amigosCiertos", "amigosFalsos"));
     }
     return {
       filas: filas,
@@ -132,8 +177,12 @@ export class MedidasRelevancia {
     const fila = {
       clave: definicion.clave, nombre: definicion.nombre, total: medida.total, dentro: medida.dentro,
       porcentaje: Estadistica.porcentaje(medida.dentro, medida.total), mediana: Estadistica.mediana(medida.valores),
-      maxima: Estadistica.maximo(medida.valores), esperado: "", ok: null, entran: medida.entran.slice()
+      maxima: Estadistica.maximo(medida.valores), esperado: "", ok: null, entran: medida.entran.slice(),
+      fuera: medida.fuera.slice()
     };
+    fila.fuera.sort(function (a, b) {
+      return b.s - a.s;
+    });
     fila.entran.sort(function (a, b) {
       return b.s - a.s;
     });
@@ -159,6 +208,15 @@ export class MedidasRelevancia {
     return fila;
   }
 
+  /** «De los que entran, cuántos son ciertos»: Hay = los que entran, Entran = los ciertos. */
+  #filaDeCiertos(nombre, claveCiertos, claveFalsos) {
+    const ciertos = this.#medidas.get(claveCiertos).dentro;
+    const total = ciertos + this.#medidas.get(claveFalsos).dentro;
+    return { clave: claveCiertos + "DeLosQueEntran", nombre: nombre, total: total, dentro: ciertos,
+      porcentaje: Estadistica.porcentaje(ciertos, total), mediana: null, maxima: null, esperado: "", ok: null, entran: [],
+      fuera: [] };
+  }
+
   #resumenTamano() {
     const t = this.#tamano;
     return [
@@ -170,7 +228,12 @@ export class MedidasRelevancia {
       ["Centrales que llenan el máximo", t.llenan + " de " + t.centrales],
       ["Centrales con el corte en un empate", t.empates + " de " + t.centrales],
       ["Centrales sin ningún nodo", t.vacias + " de " + t.centrales],
-      ["Centrales con menos de 3 nodos", t.casiVacias + " de " + t.centrales]
+      ["Centrales con menos de 3 nodos", t.casiVacias + " de " + t.centrales],
+      ["K (credibilidad de lo que lo une) de lo dibujado: mediana / mínimo",
+        Estadistica.textoNumero(Estadistica.mediana(this.#credibilidades), 2) + " / " +
+        Estadistica.textoNumero(Estadistica.minimo(this.#credibilidades), 2)],
+      ["Nodos dudosos dibujados (K < 0,5)", this.#dudosos + " de " + this.#dibujados + " (" +
+        Estadistica.textoPorcentaje(Estadistica.porcentaje(this.#dudosos, this.#dibujados)) + ")"]
     ];
   }
 
@@ -193,7 +256,10 @@ export class MedidasRelevancia {
 
   // ───────────── Privados: cada medida ─────────────
 
-  #anotarTamano(subgrafo, resultados, directos, milisegundos) {
+  /**
+   * @returns {boolean} si la central llena el máximo.
+   */
+  #anotarTamano(subgrafo, resultados, directos, milisegundos, eleccion) {
     const t = this.#tamano;
     const umbral = subgrafo.getUmbral();
     const nodos = subgrafo.getNumeroNodos() - 1;
@@ -208,17 +274,29 @@ export class MedidasRelevancia {
     if (nodos < 3) {
       t.casiVacias = t.casiVacias + 1;
     }
-    if (nodos >= this.#maxNodos - 1) {
+    const llena = nodos >= this.#maxNodos - 1;
+    let empate = false;
+    const elegibles = eleccion.elegibles;
+    if (llena) {
       t.llenan = t.llenan + 1;
-      // ¿El último que entra y el primero que se queda fuera tienen la misma S?
-      const elegibles = this.#piezas.seleccionador.elegibles(resultados, subgrafo.getEntidadCentral().getId(), true);
+      // ¿El último que entra y el primero que se queda fuera están empatados (misma S y C)?
       if (elegibles.length > nodos && elegibles[nodos].getRelevancia() > umbral) {
-        const diferencia = Math.abs(elegibles[nodos - 1].getRelevancia() - elegibles[nodos].getRelevancia());
-        if (diferencia <= SeleccionadorNodos.TOLERANCIA) {
-          t.empates = t.empates + 1;
-        }
+        empate = SeleccionadorNodos.empatados(elegibles[nodos - 1], elegibles[nodos]);
       }
     }
+    // También es un empate que la cuota deje fuera a uno igual que el último de su clase que entró.
+    for (let i = 0; i < eleccion.fueraPorCuota.length && !empate; i++) {
+      const fuera = eleccion.fueraPorCuota[i];
+      if (fuera.ultimoDentro !== null && fuera.resultado.getRelevancia() > umbral &&
+        subgrafo.contieneEntidad(fuera.ultimoDentro.getEntidad().getId()) &&
+        SeleccionadorNodos.empatados(fuera.resultado, fuera.ultimoDentro)) {
+        empate = true;
+      }
+    }
+    if (empate) {
+      t.empates = t.empates + 1;
+    }
+    return llena;
   }
 
   #anotarComposicion(subgrafo) {
@@ -229,6 +307,13 @@ export class MedidasRelevancia {
         this.#dibujados = this.#dibujados + 1;
         Estadistica.contar(this.#clases, nodos[i].getEntidad().getTipo());
         Estadistica.contar(this.#origenes, nodos[i].getOrigen());
+        const resultado = nodos[i].getResultado();
+        if (resultado !== null) {
+          this.#credibilidades.push(resultado.getCredibilidad());
+          if (resultado.getCredibilidad() < MedidasRelevancia.K_DUDOSO) {
+            this.#dudosos = this.#dudosos + 1;
+          }
+        }
       }
     }
   }
@@ -383,9 +468,99 @@ export class MedidasRelevancia {
     this.#anotarTodos("soloCoincidencias", soloCoincidencias, contexto);
   }
 
+  /**
+   * Las medidas con la verdad del generador: qué maestros, alumnos, amigos y
+   * obras de la central son ciertos y cuáles son registros falsos.
+   */
+  #anotarVerdad(propias, contexto) {
+    const cache = contexto.cache;
+    const c = contexto.c;
+    const maestrosCiertos = this.#conRol(cache, c, MedidasRelevancia.ROL_MAESTRO, false);
+    const alumnosCiertos = this.#conRol(cache, c, MedidasRelevancia.ROL_APRENDIZ, false);
+    const amigosCiertos = this.#creadoras(this.#vecinos(cache, c, MedidasRelevancia.TIPOS.AMISTAD, TipoEntidad.PERSONA,
+      false));
+    const ciertos = new Set();
+    const listas = [maestrosCiertos, alumnosCiertos, amigosCiertos];
+    for (let i = 0; i < listas.length; i++) {
+      for (const id of listas[i].keys()) {
+        ciertos.add(id);
+      }
+    }
+    const maestrosFalsos = MedidasRelevancia.#sin(this.#conRol(cache, c, MedidasRelevancia.ROL_MAESTRO, true), ciertos);
+    const amigosFalsos = MedidasRelevancia.#sin(this.#creadoras(this.#vecinos(cache, c, MedidasRelevancia.TIPOS.AMISTAD,
+      TipoEntidad.PERSONA, true)), ciertos);
+    const propiasCiertas = this.#vecinos(cache, c, MedidasRelevancia.TIPOS.CREACION, TipoEntidad.OBRA_DE_ARTE, false);
+    const atribucionesFalsas = MedidasRelevancia.#sin(this.#vecinos(cache, c, MedidasRelevancia.TIPOS.CREACION,
+      TipoEntidad.OBRA_DE_ARTE, true), new Set(propiasCiertas.keys()));
+    if (maestrosFalsos.size > 0 || amigosFalsos.size > 0 || atribucionesFalsas.size > 0 || this.#tieneFalsas(cache, c)) {
+      this.#hayFalsos = true;
+    }
+    this.#anotarTodos("maestrosCiertos", maestrosCiertos, contexto);
+    this.#anotarTodos("alumnosCiertos", alumnosCiertos, contexto);
+    this.#anotarTodos("amigosCiertos", amigosCiertos, contexto);
+    this.#anotarTodos("maestrosFalsos", maestrosFalsos, contexto);
+    this.#anotarTodos("amigosFalsos", amigosFalsos, contexto);
+    this.#anotarTodos("atribucionesFalsas", atribucionesFalsas, contexto);
+    // Las obras (ciertas) de los maestros falsos de la época de esa mentoría falsa.
+    const obras = new Map();
+    for (const maestro of maestrosFalsos.values()) {
+      const fin = this.#finDeLaMentoria(cache, c, maestro);
+      const relaciones = this.#relacionesCompletas(cache, maestro);
+      for (let i = 0; i < relaciones.length; i++) {
+        const obra = relaciones[i].getOtroExtremo(maestro);
+        if (!relaciones[i].esFalsoSimulado() && this.#esDeTipo(relaciones[i], MedidasRelevancia.TIPOS.CREACION) &&
+          obra.getTipo() === TipoEntidad.OBRA_DE_ARTE && !propias.has(obra.getId())) {
+          const anios = RelevanciaCompuesta.aniosDe(relaciones[i]);
+          if (anios !== null && fin !== null && anios.desde <= fin + this.#margenAnios) {
+            obras.set(obra.getId(), obra);
+          }
+        }
+      }
+    }
+    this.#anotarTodos("obrasMaestrosFalsos", obras, contexto);
+  }
+
+  /** ¿La central tiene alguna relación falsa (de la simulación)? */
+  #tieneFalsas(cache, c) {
+    const relaciones = cache.relacionesDe(c.getId());
+    for (let i = 0; i < relaciones.length; i++) {
+      if (relaciones[i].esFalsoSimulado()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Solo las que son creadoras. */
+  #creadoras(entidades) {
+    const resultado = new Map();
+    for (const [id, entidad] of entidades) {
+      if (this.#esCreadora(entidad)) {
+        resultado.set(id, entidad);
+      }
+    }
+    return resultado;
+  }
+
+  /** Las del mapa que no están en el conjunto. */
+  static #sin(entidades, quitar) {
+    const resultado = new Map();
+    for (const [id, entidad] of entidades) {
+      if (!quitar.has(id)) {
+        resultado.set(id, entidad);
+      }
+    }
+    return resultado;
+  }
+
   // ───────────── Privados: ayudas ─────────────
 
-  /** Apunta esas entidades en una medida: cuántas entran y su S (0 si no salen en el cálculo). */
+  /**
+   * Apunta esas entidades en una medida: cuántas entran y su S (0 si no salen
+   * en el cálculo). En las medidas con conFuera (maestros y alumnos), también
+   * las que se quedan fuera, con su puesto en el orden y si la central llena
+   * el máximo.
+   */
   #anotarTodos(clave, entidades, contexto) {
     const medida = this.#medidas.get(clave);
     for (const id of entidades.keys()) {
@@ -393,6 +568,8 @@ export class MedidasRelevancia {
       if (contexto.subgrafo.contieneEntidad(id)) {
         medida.dentro = medida.dentro + 1;
         medida.entran.push(MedidasRelevancia.#ficha(contexto.c, contexto.resultados.get(id)));
+      } else if (medida.conFuera) {
+        medida.fuera.push(MedidasRelevancia.#fichaFuera(contexto, id, entidades.get(id)));
       }
       let s = 0;
       if (contexto.resultados.has(id)) {
@@ -400,6 +577,26 @@ export class MedidasRelevancia {
       }
       medida.valores.push(s);
     }
+  }
+
+  /** Por qué no entra: su S, su puesto en el orden (o «–» si no sale en el cálculo) y si la central llena el máximo. */
+  static #fichaFuera(contexto, id, entidad) {
+    let s = 0;
+    let k = 1;
+    if (contexto.resultados.has(id)) {
+      s = contexto.resultados.get(id).getRelevancia();
+      k = contexto.resultados.get(id).getCredibilidad();
+    }
+    let puesto = "–";
+    if (contexto.puestos.has(id)) {
+      puesto = String(contexto.puestos.get(id));
+    }
+    let llena = "no";
+    if (contexto.llena) {
+      llena = "sí";
+    }
+    return { central: MedidasRelevancia.#identificar(contexto.c), id: MedidasRelevancia.#identificar(entidad), s: s, k: k,
+      puesto: puesto, llena: llena };
   }
 
   /** Por qué entra una entidad, en textos (para enseñarla). */
@@ -421,7 +618,8 @@ export class MedidasRelevancia {
     return {
       central: MedidasRelevancia.#identificar(central), id: MedidasRelevancia.#identificar(resultado.getEntidad()),
       clase: resultado.getEntidad().getTipo(), s: resultado.getRelevancia(), r: resultado.getFuerza(),
-      c: resultado.getCerteza(), origen: resultado.getOrigen(), padres: nombres.join(", "), explicacion: texto
+      c: resultado.getCerteza(), k: resultado.getCredibilidad(), origen: resultado.getOrigen(), padres: nombres.join(", "),
+      explicacion: texto
     };
   }
 
@@ -446,17 +644,43 @@ export class MedidasRelevancia {
     return cache.relacionesDe(entidad.getId());
   }
 
-  /** Los vecinos de c por un tipo de relación y de una clase: id → Entidad. */
-  #vecinos(cache, c, idTipo, clase) {
-    const vecinos = new Map();
+  /**
+   * Los vecinos de c por un tipo de relación y de una clase: id → Entidad.
+   *
+   * @param {boolean} soloFalsas - opcional: true, solo los unidos ÚNICAMENTE por
+   *   relaciones falsas (de la simulación); false, los unidos por alguna cierta;
+   *   sin indicar, todos.
+   */
+  #vecinos(cache, c, idTipo, clase, soloFalsas) {
+    const ciertos = new Map();
+    const falsos = new Map();
     const relaciones = cache.relacionesDe(c.getId());
     for (let i = 0; i < relaciones.length; i++) {
       const otra = relaciones[i].getOtroExtremo(c);
       if (otra !== c && otra.getTipo() === clase && this.#esDeTipo(relaciones[i], idTipo)) {
-        vecinos.set(otra.getId(), otra);
+        if (relaciones[i].esFalsoSimulado()) {
+          falsos.set(otra.getId(), otra);
+        } else {
+          ciertos.set(otra.getId(), otra);
+        }
       }
     }
-    return vecinos;
+    return MedidasRelevancia.#segun(ciertos, falsos, soloFalsas);
+  }
+
+  /** Los ciertos, los solo falsos o todos (ver #vecinos). */
+  static #segun(ciertos, falsos, soloFalsas) {
+    if (soloFalsas === false) {
+      return ciertos;
+    }
+    if (soloFalsas === true) {
+      return MedidasRelevancia.#sin(falsos, new Set(ciertos.keys()));
+    }
+    const todos = new Map(ciertos);
+    for (const [id, entidad] of falsos) {
+      todos.set(id, entidad);
+    }
+    return todos;
   }
 
   #todosLosVecinos(cache, c) {
@@ -471,19 +695,27 @@ export class MedidasRelevancia {
     return vecinos;
   }
 
-  /** Los vecinos por Mentorship (o un tipo equivalente) que tienen ese rol (ya normalizado) en ella. */
-  #conRol(cache, c, rol) {
-    const resultado = new Map();
+  /**
+   * Los vecinos por Mentorship (o un tipo equivalente) que tienen ese rol (ya
+   * normalizado) en ella. soloFalsas, como en #vecinos.
+   */
+  #conRol(cache, c, rol, soloFalsas) {
+    const ciertos = new Map();
+    const falsos = new Map();
     const normalizador = this.#piezas.calculador.getNormalizador();
     const relaciones = cache.relacionesDe(c.getId());
     for (let i = 0; i < relaciones.length; i++) {
       const otra = relaciones[i].getOtroExtremo(c);
       if (otra !== c && this.#esDeTipo(relaciones[i], MedidasRelevancia.TIPOS.MENTORIA) &&
         normalizador.rolDe(relaciones[i], otra) === rol) {
-        resultado.set(otra.getId(), otra);
+        if (relaciones[i].esFalsoSimulado()) {
+          falsos.set(otra.getId(), otra);
+        } else {
+          ciertos.set(otra.getId(), otra);
+        }
       }
     }
-    return resultado;
+    return MedidasRelevancia.#segun(ciertos, falsos, soloFalsas);
   }
 
   #tieneDeclarada(cache, c, otra) {

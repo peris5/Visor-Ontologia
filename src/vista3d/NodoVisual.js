@@ -29,21 +29,22 @@ export class NodoVisual {
   }
 
   /**
-   * La opacidad según la CERTEZA C del nodo, de forma continua:
-   *     opacidad = opacidadMinima + (1 − opacidadMinima) × C
-   * Los nodos con relación declarada (C = 1) quedan opacos; los que solo
-   * coinciden o son deducidos, más transparentes cuanto menos se sabe.
+   * La opacidad según la CERTEZA C del nodo y la CREDIBILIDAD K de lo que lo
+   * une (E8), de forma continua:
+   *     opacidad = opacidadMinima + (1 − opacidadMinima) × C × K
+   * Los nodos con relación declarada y creíble (C = K = 1) quedan opacos; los
+   * que solo coinciden, son deducidos o se apoyan en datos dudosos, más
+   * transparentes cuanto menos se sabe (ResultadoRelevanciaNodo.getOpacidad).
    * Es estático para poder probarlo sin WebGL.
    *
    * @param {NodoRelevante} nodo
    */
   static opacidadDe(nodo) {
-    let certeza = 1;
     const resultado = nodo.getResultado();
-    if (resultado !== null) {
-      certeza = resultado.getCerteza();
+    if (resultado === null) {
+      return 1;
     }
-    return NodoVisual.#opacidadMinima + (1 - NodoVisual.#opacidadMinima) * certeza;
+    return resultado.getOpacidad(NodoVisual.#opacidadMinima);
   }
 
   // Protegidos (los usan las subclases).

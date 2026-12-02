@@ -1,71 +1,85 @@
 @startuml clases_servidor
-' Clases del servidor (Python). Solo las operaciones principales.
-' El paquete se indica con el color (los recuadros de paquete
-' desordenaban la disposición): gris = app/api, azul = datos,
-' verde = logica.
+' Clases del servidor (Python), v5. Solo las operaciones principales.
+' El paquete se indica con el color: gris = app/api, azul = datos,
+' verde = logica, amarillo = simulacion. Ya no hay ninguna clase que
+' calcule o guarde la relevancia. servidor/modelo (incremento 2) solo lo
+' usa FabricaEntidades, y esta solo las pruebas: no se dibuja.
 !include estilo.iuml
 skinparam class {
   BackgroundColor<<datos>> #E8F0FE
   BackgroundColor<<logica>> #EEF6EE
   BackgroundColor<<api>> #F2F2F2
+  BackgroundColor<<simulacion>> #FFFBE6
 }
 hide <<datos>> stereotype
 hide <<logica>> stereotype
 hide <<api>> stereotype
+hide <<simulacion>> stereotype
 
 class app <<api>> {
-  + obtener_vecindario(id, umbral)
+  + obtener_configuracion()
+  + obtener_nombres()
+  + obtener_relaciones(cuerpo)
+  + obtener_muestra(n, semilla)
   + obtener_detalle(id)
 }
 class CacheRespuestas <<api>> {
   + obtener(clave, calcular)
 }
+class ConversorJson <<api>> {
+  + {static} relaciones_a_diccionario(ids, datos)
+}
 abstract class RepositorioDatos <<datos>> {
-  + obtener_vecindario(id, u, max)
-  + obtener_detalle(id)
+  + {abstract} obtener_nombres()
+  + {abstract} obtener_relaciones(ids)
+  + {abstract} obtener_detalle(id)
+  + {abstract} obtener_muestra(n, semilla)
 }
 class RepositorioSimulado <<datos>>
 class "RepositorioNeo4j\n<i>(previsto)</i>" as RepositorioNeo4j <<datos>>
 class ProyectorRelaciones <<datos>> {
   + relaciones_de(id)
+  + eventos_juntados()
+  - __parejas_de(datos, id)
+  - __buscar_eventos_repetidos()
 }
-class AsignadorRelevancia <<logica>> {
-  + obtener(id, tipo)
+class Configuracion <<logica>> {
+  + get_credibilidad()
+  + get_tipos_coincidencia()
 }
 class ClasificadorEtiquetas <<logica>> {
   + es_entidad(etiquetas)
-  + padres(etiqueta)
+  + mas_especifica(etiquetas)
 }
-class Configuracion <<logica>>
-interface EstrategiaRelevancia <<logica>> {
-  + calcular_relevancia(tipo)
+class NormalizadorCredibilidad <<logica>> {
+  + normalizar(valor)
+  + leer(propiedades)
 }
-class RelevanciaPorTipo <<logica>>
-abstract class AlmacenRelevancias <<datos>> {
-  + leer(id)
-  + guardar(id, valor, version)
+class GeneradorBDGrande <<simulacion>> {
+  + generar()
 }
-class AlmacenRelevanciasEnGrafo <<datos>>
-class "AlmacenRelevanciasNeo4j\n<i>(previsto)</i>" as AlmacenRelevanciasNeo4j <<datos>>
+class SimuladorCredibilidad <<simulacion>> {
+  + aplicar()
+}
 
 app --> CacheRespuestas
+app ..> ConversorJson
 app --> RepositorioDatos
 RepositorioDatos <|-- RepositorioSimulado
 RepositorioDatos <|-- RepositorioNeo4j
 RepositorioSimulado *-- ProyectorRelaciones
-RepositorioSimulado *-- AsignadorRelevancia
-RepositorioNeo4j --> AsignadorRelevancia
+RepositorioNeo4j ..> ProyectorRelaciones
+app ..> GeneradorBDGrande : simuladaGrande
+GeneradorBDGrande ..> SimuladorCredibilidad : crea
 ProyectorRelaciones --> ClasificadorEtiquetas
+ProyectorRelaciones *-- NormalizadorCredibilidad
+ProyectorRelaciones --> Configuracion
 ClasificadorEtiquetas --> Configuracion
-AsignadorRelevancia o-- EstrategiaRelevancia
-AsignadorRelevancia o-- AlmacenRelevancias
-EstrategiaRelevancia <|.. RelevanciaPorTipo
-AlmacenRelevancias <|-- AlmacenRelevanciasEnGrafo
-AlmacenRelevancias <|-- AlmacenRelevanciasNeo4j
 
 legend right
   <back:#F2F2F2> app / api </back>
   <back:#E8F0FE> datos </back>
   <back:#EEF6EE> logica </back>
+  <back:#FFFBE6> simulacion </back>
 endlegend
 @enduml

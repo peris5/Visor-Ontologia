@@ -8,7 +8,8 @@ import { Estadistica } from './Estadistica.js';
 export class InformeLaboratorio {
   // Cuántas de las entidades que entran en cada medida se escriben.
   static MAX_ENTRAN = 20;
-  static COLUMNAS_ENTRAN = ["Central", "Entra", "Clase", "S", "R", "C", "Origen", "Padres", "Por qué"];
+  static COLUMNAS_ENTRAN = ["Central", "Entra", "Clase", "S", "R", "C", "K", "Origen", "Padres", "Por qué"];
+  static COLUMNAS_FUERA = ["Central", "Fuera", "S", "K", "Puesto en el orden", "¿La central llena el máximo?"];
 
   /**
    * @param {Object} datos - { fecha, origenDatos, muestra: { n, creadores, entidades } o null, semilla, umbral,
@@ -29,11 +30,11 @@ export class InformeLaboratorio {
       partes.push("## Propiedades", "", InformeLaboratorio.#tablaPropiedades(datos.propiedades), "");
     }
     if (datos.robustez !== null) {
-      partes.push("## Robustez", "", "Combinaciones de ρ y δ: " + datos.robustez.combinaciones + ". Fallos: " +
+      partes.push("## Robustez", "", "Combinaciones de λ y δ: " + datos.robustez.combinaciones + ". Fallos: " +
         datos.robustez.fallos.length + ".", "");
       for (let i = 0; i < datos.robustez.fallos.length; i++) {
         const fallo = datos.robustez.fallos[i];
-        partes.push("- " + fallo.clave + " con ρ = " + fallo.rho + " y δ = " + fallo.delta + ": " + fallo.detalle);
+        partes.push("- " + fallo.clave + " con λ = " + fallo.lambda + " y δ = " + fallo.delta + ": " + fallo.detalle);
       }
       partes.push("");
     }
@@ -71,7 +72,13 @@ export class InformeLaboratorio {
   /** Las celdas de una entidad que entra (MedidasRelevancia), para COLUMNAS_ENTRAN. */
   static celdasEntra(ficha) {
     return [ficha.central, ficha.id, ficha.clase, Estadistica.textoNumero(ficha.s, 3), Estadistica.textoNumero(ficha.r, 3),
-      Estadistica.textoNumero(ficha.c, 3), ficha.origen, ficha.padres, ficha.explicacion];
+      Estadistica.textoNumero(ficha.c, 3), Estadistica.textoNumero(ficha.k, 2), ficha.origen, ficha.padres, ficha.explicacion];
+  }
+
+  /** Las celdas de una entidad que se queda fuera (MedidasRelevancia), para COLUMNAS_FUERA. */
+  static celdasFuera(ficha) {
+    return [ficha.central, ficha.id, Estadistica.textoNumero(ficha.s, 3), Estadistica.textoNumero(ficha.k, 2), ficha.puesto,
+      ficha.llena];
   }
 
   /** Una tabla Markdown. */
@@ -142,6 +149,14 @@ export class InformeLaboratorio {
         }
         partes.push(titulo, "", InformeLaboratorio.tabla(InformeLaboratorio.COLUMNAS_ENTRAN, celdas), "");
       }
+      if (fila.fuera.length > 0) {
+        const celdasFuera = [];
+        for (let j = 0; j < fila.fuera.length && j < InformeLaboratorio.MAX_ENTRAN; j++) {
+          celdasFuera.push(InformeLaboratorio.celdasFuera(fila.fuera[j]));
+        }
+        partes.push("#### " + fila.nombre + ": los que se quedan fuera (" + fila.fuera.length + ")", "",
+          InformeLaboratorio.tabla(InformeLaboratorio.COLUMNAS_FUERA, celdasFuera), "");
+      }
     }
     return partes.join("\n");
   }
@@ -186,9 +201,18 @@ export class InformeLaboratorio {
       filas.push({ celdas: [a.clave + " " + a.nombre, InformeLaboratorio.#marca(a.ok) + " " + a.detalle,
         InformeLaboratorio.#marca(b.ok) + " " + b.detalle, diferencia], cambia: a.ok !== b.ok });
     }
+    // Las medidas se emparejan por su clave: con datos que tienen registros
+    // falsos aparecen también las de la verdad del generador.
+    const deLaOtra = new Map();
+    for (let i = 0; i < otra.medicion.filas.length; i++) {
+      deLaOtra.set(otra.medicion.filas[i].clave, otra.medicion.filas[i]);
+    }
     for (let i = 0; i < una.medicion.filas.length; i++) {
       const a = una.medicion.filas[i];
-      const b = otra.medicion.filas[i];
+      const b = deLaOtra.get(a.clave);
+      if (b === undefined) {
+        continue;
+      }
       let diferencia = "";
       let cambia = false;
       if (a.porcentaje !== null && b.porcentaje !== null && Math.abs(b.porcentaje - a.porcentaje) >= 0.05) {

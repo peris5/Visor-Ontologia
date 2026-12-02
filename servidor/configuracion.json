@@ -1,5 +1,5 @@
 {
-  "_comentario": "Configuración del servidor. El servidor solo da acceso a los datos: la relevancia la calcula siempre el navegador (los pesos están en public/relevancia.json). Las credenciales de la base de datos real NO irán aquí, sino en variables de entorno (archivo .env, que no se sube a Git). Las etiquetas y tipos se escriben tal cual están en la BD, con sus erratas (Ubication, Employement, coworking...).",
+  "_comentario": "Configuración del servidor. El servidor solo da acceso a los datos: la relevancia la calcula siempre el navegador (los pesos están en public/relevancia.json). Las credenciales de la base de datos real NO irán aquí, sino en variables de entorno (archivo .env, que no se sube a Git). Las etiquetas y tipos se escriben tal cual están en el diseño de la BD del 02/12/2026 (docs/diseno_bd_refracts.json), también Employement, coworking...).",
   "origenDatos": "simulado",
   "umbralPorDefecto": 0.3,
   "maxNodos": 150,
@@ -10,36 +10,61 @@
 
   "_comentarioEtiquetas": "Clasificación de las etiquetas de Neo4j. Lo que no es entidad ni auxiliar es un intermediario. papelesAuxiliares dice para qué sirve cada auxiliar (así ninguna etiqueta está escrita en el código).",
   "etiquetasEntidad": { "Person": "PERSONA", "Organization": "ORGANIZACION", "HeritageItem": "OBRA_DE_ARTE" },
-  "etiquetasAuxiliares": ["Period", "Ubication", "Image", "ExternalSource"],
-  "papelesAuxiliares": { "Period": "periodo", "Ubication": "lugar", "Image": "imagen", "ExternalSource": "fuente" },
-  "tiposSinRelacion": ["Birth", "Death", "Live"],
-  "relacionesIgnoradas": ["IS_A", "IS_IN", "LOCATED_IN", "HAS_IMAGE", "HAS_EXTERNAL_SOURCE", "PROMPTED", "TRIGGERED", "LED_TO"],
+  "etiquetasAuxiliares": ["Period", "Location", "Image", "ExternalSource", "Material", "Technique"],
+  "papelesAuxiliares": { "Period": "periodo", "Location": "lugar", "Image": "imagen", "ExternalSource": "fuente",
+                         "Material": "material", "Technique": "tecnica" },
+  "tiposSinRelacion": ["Birth", "Death"],
+  "relacionesIgnoradas": ["IS_A", "IS_IN", "LOCATED_IN", "HAS_IMAGE", "HAS_EXTERNAL_SOURCE", "CAUSED", "LED_TO",
+                          "MADE_OF_MATERIAL", "CONSIST_OF_MATERIAL", "APPLIED_TECHNIQUE"],
   "_comentarioParticipantes": "Un intermediario (evento o relación) con hasta maxParticipantesIntermediario entidades da relaciones que se dibujan (dibujable: true). Con más, y hasta maxParticipantesEvidencia, sus relaciones llegan al navegador solo como evidencia (dibujable: false): cuentan para la relevancia pero no se dibujan. Con más de maxParticipantesEvidencia se ignora: una coincidencia entre cientos de personas no dice nada.",
   "maxParticipantesIntermediario": 10,
   "maxParticipantesEvidencia": 200,
 
-  "_comentarioDeduplicar": "Dos eventos de tiposCoincidencia con el mismo lugar (relacionesLugar) y la misma fecha con día son el mismo evento registrado desde dos fuentes: se juntan al derivar las relaciones (no se cambia nada en la BD). tiposCoincidencia y relacionesLugar deben ser los mismos que en public/relevancia.json (lo comprueba test_configuracion.py).",
-  "deduplicarEventos": true,
-  "tiposCoincidencia": ["Exposition", "Work", "Wedding", "Event"],
-  "relacionesLugar": ["OCURRED_AT"],
+  "_comentarioCredibilidad": "E8. Credibilidad de cada dato (la probabilidad de que sea cierto), solo de LECTURA. En el diseño del 02/12/2026 está en ExternalSource.reliability (la fiabilidad de la fuente del intermediario). Se busca la primera propiedad de 'propiedades' que exista: en el intermediario (o en la relación directa), en cada participación (la relación que une cada extremo al intermediario) y, si el intermediario no la tiene y deFuentes es true, en sus ExternalSource (en la relación o en el nodo de la fuente; con varias, la mayor: dos fuentes pueden copiarse una de otra). escala 'auto': un número mayor que 1 y hasta 100 se divide entre 100. valoresTexto: textos que se entienden, sin mayúsculas ni tildes. Lo demás no es válido (el laboratorio lo enseña). Pendiente de saber cómo vendrá en REFRACTS.",
+  "credibilidad": {
+    "propiedades": ["reliability", "credibility", "credibilidad", "confidence"],
+    "escala": "auto",
+    "valoresTexto": { "alta": 0.9, "media": 0.6, "baja": 0.3 },
+    "deFuentes": true,
+    "combinarFuentes": "maximo"
+  },
 
-  "_comentarioSimulacionGrande": "Para el laboratorio. Con \"origenDatos\": \"simuladaGrande\" (o la variable de entorno VISOR_ORIGEN_DATOS=simuladaGrande, sin tocar este archivo) se genera al arrancar un grafo inventado de unas 25.000 entidades con la forma de Neo4j (servidor/simulacion/). Con la misma semilla, siempre el mismo. porcentajeDuplicados: eventos registrados dos veces a propósito. etiquetasCreador: para elegir la muestra (/api/muestra).",
+  "_comentarioDeduplicar": "Dos eventos de tiposCoincidencia con el mismo lugar (relacionesLugar) y la misma fecha con día (startDate de su Period) son el mismo evento registrado desde dos fuentes: se juntan al derivar las relaciones (no se cambia nada en la BD). tiposCoincidencia y relacionesLugar deben ser los mismos que en public/relevancia.json (lo comprueba test_configuracion.py).",
+  "deduplicarEventos": true,
+  "tiposCoincidencia": ["Exhibition", "Wedding", "Event"],
+  "relacionesLugar": ["HOSTED_BY"],
+
+  "_comentarioSimulacionGrande": "Para el laboratorio. Con \"origenDatos\": \"simuladaGrande\" (o la variable de entorno VISOR_ORIGEN_DATOS=simuladaGrande, sin tocar este archivo) se genera al arrancar un grafo inventado de unas 25.000 entidades con la forma de Neo4j (servidor/simulacion/). Con la misma semilla, siempre el mismo. porcentajeDuplicados: eventos registrados dos veces a propósito. etiquetasCreador: para elegir la muestra (/api/muestra). credibilidadSimulada: cada intermediario recibe una fuente y su credibilidad, y se añaden registros FALSOS (marcados con falsoSimulado, que solo se envía en este modo); la variable VISOR_CREDIBILIDAD_SIMULADA=0 o 1 manda sobre este valor.",
   "etiquetasCreador": ["Creator"],
   "simulacionGrande": {
     "semilla": 2026, "entidadInicial": "C0001", "porcentajeDuplicados": 3,
     "creadores": 2000, "personas": 1500, "obras": 22000,
     "academias": 3, "talleres": 40, "museos": 25, "galerias": 40, "circulos": 20, "empresas": 15,
-    "exposicionesPequenas": 1600, "exposicionesMedianas": 350, "salones": 30, "tertulias": 300
+    "exposicionesPequenas": 1600, "exposicionesMedianas": 350, "salones": 30, "tertulias": 300,
+    "credibilidadSimulada": true
   },
+
+  "_comentarioNombresAntiguos": "Solo para el laboratorio (sección «Diseño de la BD»): etiquetas, tipos de relación y propiedades de diseños anteriores de la BD. Si aparecen en los datos, se cuentan para avisar; la aplicación no los usa.",
+  "nombresAntiguos": ["Ubication", "Exposition", "IS_EXPOSED", "coworking", "Fund", "CREATE", "PRODUCED", "Related",
+                      "Work", "Live", "OCURRED_AT", "PROMPTED", "TRIGGERED", "Paint", "from", "to", "Editorial",
+                      "Published", "date"],
 
   "_comentarioNombres": "Nombre en castellano de cada tipo. Un tipo que no esté aquí (por ejemplo, uno nuevo de la BD) se nombra solo a partir de su id.",
   "nombresTipos": {
-    "Marriage": "Matrimonio", "Filiation": "Filiación", "Friendship": "Amistad", "Mentorship": "Mentoría",
-    "Employement": "Empleo", "coworking": "Colaboración", "Professional": "Relación profesional",
-    "Related": "Parentesco", "Relationship": "Relación", "Paint": "Pintura", "Design": "Diseño",
-    "Creation": "Creación", "Fund": "Fundación", "Exposition": "Exposición", "Work": "Trabajo",
-    "Wedding": "Boda", "Event": "Evento", "Creator": "Creador/a", "Painter": "Pintor/a",
-    "Designer": "Diseñador/a", "Book": "Libro", "API": "API", "Web": "Web",
+    "Relationship": "Relación", "Marriage": "Matrimonio", "Filiation": "Filiación", "FamilyRelationship": "Parentesco",
+    "Friendship": "Amistad", "Mentorship": "Mentoría", "Influence": "Influencia", "Residence": "Residencia",
+    "Professional": "Relación profesional", "Employement": "Empleo", "Collaboration": "Colaboración",
+    "Engagement": "Encargo o contratación",
+    "Event": "Evento", "Creation": "Creación", "Founding": "Fundación", "Exhibition": "Exposición",
+    "Wedding": "Boda", "Divorce": "Divorcio", "BussinessTransaction": "Compraventa", "Critique": "Crítica",
+    "Discovering": "Descubrimiento", "Birth": "Nacimiento", "Death": "Defunción", "REFERENCE": "Referencia",
+    "Creator": "Creador/a", "Painter": "Pintor/a", "Designer": "Diseñador/a", "Sculptor": "Escultor/a",
+    "BussinnesMan": "Empresario/a", "Company": "Empresa", "EducationalCenter": "Centro educativo",
+    "Association": "Asociación",
+    "Man-made": "Hecha por el ser humano", "Artistic": "Artística", "Painting": "Pintura", "Sculpture": "Escultura",
+    "Drawing": "Dibujo", "Design": "Diseño", "Furniture": "Mueble", "Toy": "Juguete", "Poster": "Cartel",
+    "Light": "Lámpara", "Textile": "Textil", "Document": "Documento", "Natural": "Natural", "Organic": "Orgánica",
+    "Inorganic": "Inorgánica", "Location": "Lugar", "Book": "Libro", "API": "API", "Web": "Web",
     "COINCIDENCIAS": "Coincidencias en eventos"
   }
 }
