@@ -8,6 +8,10 @@
 %      \input{capitulo5_diseno}
 %  - \TODO{...} son notas de trabajo que se quitan al cerrar el capítulo.
 %  - Integra seccion_relevancia_artistica.tex (medida v5, 26/11/2026).
+%  - Nombres de REFRACTS del diseño del 02/12/2026: HOSTED_BY (antes
+%    OCURRED_AT), Exhibition, Collaboration, Founding, FamilyRelationship,
+%    Location, Period.startDate/endDate; la credibilidad es la reliability
+%    de ExternalSource.
 %    Sustituye a «Recorrido del vecindario», «Relevancia de las
 %    relaciones» y a la construcción «primero el mejor». Ya no hay
 %    AsignadorRelevancia, AlmacenRelevancias ni RelevanciaDesdeBD, ni
@@ -18,7 +22,9 @@
 %    El estilo común (diagramas/estilo.iuml) fija 250 ppp, letra de 14 px
 %    y el motor smetana. Los diagramas de clases, de secuencia, de la base
 %    de datos (bd_refracts) y de paquetes se regeneraron el 02/12/2026 con
-%    el código de la v5; bd_derivacion y despliegue son del 18/11.
+%    el código de la v5; despliegue es del 18/11. bd_refracts y
+%    bd_derivacion se rehicieron a mano el 02/12/2026 con el diseño de
+%    REFRACTS de ese día (SIN COMPILAR: no había PlantUML en el equipo).
 %  - Los anchos de \diagrama[...] están calculados para que la letra quede
 %    entre 8 y 11 pt. Si cambias un .puml, revisa el ancho.
 %  - Necesita en el preámbulo amsmath, amssymb (\checkmark), amsthm
@@ -106,14 +112,14 @@ En REFRACTS dos entidades se unen siempre a través de un nodo intermediario (\t
   \end{algorithmic}
 \end{algorithm}
 
-Cada relación se identifica como \texttt{idIntermedio|idA|idB}, con la pareja ordenada, para obtener la misma desde ambos extremos. Un intermediario con $p$ participantes genera $p(p-1)/2$ parejas, así que el coste es cuadrático en $p$. Por eso hay dos límites. Con más de \texttt{maxParticipantesIntermediario}~$=10$ entidades, el intermediario no genera aristas en el dibujo, pero sí aporta evidencia a la medida: compartir una exposición con cuarenta artistas dice poco de cada pareja, aunque algo dice. Esas relaciones llegan al navegador marcadas con \texttt{dibujable = false}. Con más de \texttt{maxParticipantesEvidencia}~$=200$, se omiten las parejas de coincidencia, que serían cientos de relaciones de valor casi nulo, pero se conservan las declaradas, como la de cada obra expuesta con el museo. \texttt{Birth}, \texttt{Death} y \texttt{Live} describen a una sola persona y no generan relaciones.
+Cada relación se identifica como \texttt{idIntermedio|idA|idB}, con la pareja ordenada, para obtener la misma desde ambos extremos. Un intermediario con $p$ participantes genera $p(p-1)/2$ parejas, así que el coste es cuadrático en $p$. Por eso hay dos límites. Con más de \texttt{maxParticipantesIntermediario}~$=10$ entidades, el intermediario no genera aristas en el dibujo, pero sí aporta evidencia a la medida: compartir una exposición con cuarenta artistas dice poco de cada pareja, aunque algo dice. Esas relaciones llegan al navegador marcadas con \texttt{dibujable = false}. Con más de \texttt{maxParticipantesEvidencia}~$=200$, se omiten las parejas de coincidencia, que serían cientos de relaciones de valor casi nulo, pero se conservan las declaradas, como la de cada obra expuesta con el museo. \texttt{Birth} y \texttt{Death} describen a una sola persona y no generan relaciones.
 
 Escribir una consulta por cada combinación de etiquetas se descartó porque obligaría a cambiar el código con cada tipo nuevo.
 
 \subsection{Eventos registrados dos veces}
 \label{sec:alg-duplicados}
 
-En REFRACTS los eventos se registran desde fuentes muy distintas: catálogos, prensa, testimonios, vídeos o anécdotas. El mismo acto puede aparecer dos veces, y contarlo dos veces inflaría la evidencia entre sus participantes (RF-48). Antes de derivar las parejas, el servidor junta los intermediarios del mismo tipo de coincidencia (exposición, trabajo, boda o evento genérico) que tienen el mismo lugar (\texttt{OCURRED\_AT}) y la misma fecha con día (Algoritmo~\ref{alg:duplicados}). El resultado tiene la unión de los participantes y la mayor de las credibilidades.
+En REFRACTS los eventos se registran desde fuentes muy distintas: catálogos, prensa, testimonios, vídeos o anécdotas. El mismo acto puede aparecer dos veces, y contarlo dos veces inflaría la evidencia entre sus participantes (RF-48). Antes de derivar las parejas, el servidor junta los intermediarios del mismo tipo de coincidencia (exposición, boda o evento genérico) que tienen el mismo lugar (\texttt{HOSTED\_BY}) y la misma fecha con día, el \texttt{startDate} de su periodo (Algoritmo~\ref{alg:duplicados}). El resultado tiene la unión de los participantes y la mayor de las credibilidades.
 
 \begin{algorithm}[htbp]
   \caption{Unión de eventos duplicados.}
@@ -144,7 +150,7 @@ Con un diccionario el coste es lineal en el número de intermediarios. Se exige 
 \subsection{Lectura de la credibilidad}
 \label{sec:alg-credibilidad}
 
-Cada dato de REFRACTS puede llevar una credibilidad $\kappa\in[0,1]$, la probabilidad de que sea cierto (RF-45). Una mentoría que consta en un archivo tendrá un valor alto, y una que solo cuenta una anécdota, bajo. Como aún no está fijado cómo se guardará, los nombres de la propiedad, la escala y el valor por defecto se leen de la configuración, y \texttt{NormalizadorCredibilidad} convierte lo que encuentra a un número en $[0,1]$ (Algoritmo~\ref{alg:credibilidad}).
+Cada dato de REFRACTS puede llevar una credibilidad $\kappa\in[0,1]$, la probabilidad de que sea cierto (RF-45). Una mentoría que consta en un archivo tendrá un valor alto, y una que solo cuenta una anécdota, bajo. En el diseño de REFRACTS está en las fuentes externas: es la fiabilidad (\texttt{reliability}) de cada \texttt{ExternalSource}. Aun así, los nombres de la propiedad, la escala y el valor por defecto se leen de la configuración, y \texttt{NormalizadorCredibilidad} convierte lo que encuentra a un número en $[0,1]$ (Algoritmo~\ref{alg:credibilidad}).
 
 \begin{algorithm}[htbp]
   \caption{Lectura y normalización de la credibilidad.}
@@ -175,7 +181,7 @@ Cada dato de REFRACTS puede llevar una credibilidad $\kappa\in[0,1]$, la probabi
   \end{algorithmic}
 \end{algorithm}
 
-La credibilidad se busca en el intermediario (o en la relación, si es directa), en la relación que une cada participante con el intermediario y, si el intermediario no la tiene, en sus fuentes externas (\texttt{HAS\_EXTERNAL\_SOURCE}). De varias fuentes se queda la mayor, y no se combinan con la fórmula~\eqref{eq:noisy-or}, porque dos fuentes pueden copiarse una de otra y su acuerdo no sería independiente. El laboratorio de la aplicación (RNF-33) muestra qué propiedades encuentra, cuántos datos no la tienen, cuántos valores no son válidos y cómo se reparte por tipo de relación.
+En REFRACTS el servidor la encuentra en las fuentes externas del intermediario (\texttt{HAS\_EXTERNAL\_SOURCE}), en su propiedad \texttt{reliability}; las fuentes de las entidades no cuentan, porque dicen de dónde sale la ficha de una persona o una obra y no el vínculo. Por si REFRACTS la añade más adelante, la busca antes en el propio intermediario (o en la relación, si es directa) y en la relación que une cada participante con el intermediario. De varias fuentes se queda la mayor, y no se combinan con la fórmula~\eqref{eq:noisy-or}, porque dos fuentes pueden copiarse una de otra y su acuerdo no sería independiente. El laboratorio de la aplicación (RNF-33) muestra qué propiedades encuentra, cuántos datos no la tienen, cuántos valores no son válidos y cómo se reparte por tipo de relación.
 
 \subsection{Carga de las relaciones}
 \label{sec:alg-carga}
@@ -245,7 +251,7 @@ En todas las fórmulas se usa la combinación
 \end{equation}
 conocida como \emph{noisy-OR}~\cite{pearl1988}: es la probabilidad de que ocurra al menos uno de $n$ sucesos independientes de probabilidades $a_i$. Su valor está en $[0,1]$, no decrece al aumentar cualquier $a_i$ y no decrece al añadir un término. Estas dos propiedades son las que hacen monótona la medida (Proposición~\ref{prop:monotonia}).
 
-\paragraph{Pruebas.} Entre dos entidades $a$ y $b$ puede haber varias \emph{pruebas}: relaciones declaradas y eventos compartidos. Una prueba es una \emph{coincidencia} si sale de un intermediario cuyo tipo exacto está en la lista \texttt{tiposCoincidencia} (exposición, trabajo, boda o evento genérico) y ninguno de los dos extremos es el lugar del evento, es decir, ninguno está unido al intermediario por \texttt{OCURRED\_AT}. Son coincidencias, por tanto, dos artistas de una misma exposición, pero también dos obras expuestas juntas o un artista y la obra de otro. Las demás pruebas son \emph{declaradas}: una \texttt{Relationship}, el autor y su obra, o la obra y el museo donde se expuso. Un tipo equivalente, como \texttt{STUDENT\_OF} o \texttt{Apprenticeship}, cuenta como el tipo al que equivale (aquí, la mentoría), y en una relación directa sin intermediario el rol de cada extremo sale del sentido de la flecha.
+\paragraph{Pruebas.} Entre dos entidades $a$ y $b$ puede haber varias \emph{pruebas}: relaciones declaradas y eventos compartidos. Una prueba es una \emph{coincidencia} si sale de un intermediario cuyo tipo exacto está en la lista \texttt{tiposCoincidencia} (exposición, boda o evento genérico) y ninguno de los dos extremos es el lugar del evento, es decir, ninguno está unido al intermediario por \texttt{HOSTED\_BY}. Son coincidencias, por tanto, dos artistas de una misma exposición, pero también dos obras expuestas juntas o un artista y la obra de otro. Las demás pruebas son \emph{declaradas}: una \texttt{Relationship}, el autor y su obra, o la obra y el museo donde se expuso. Un tipo equivalente, como \texttt{STUDENT\_OF} o \texttt{Apprenticeship}, cuenta como el tipo al que equivale (aquí, la mentoría), y en una relación directa sin intermediario el rol de cada extremo sale del sentido de la flecha.
 
 La prueba $j$, de tipo $t_j$, vale
 \begin{equation}
@@ -419,9 +425,9 @@ La capa 3 recorre los vecinos de cada nodo directo, en lugar de cruzar todos los
 \begin{tabular}{|p{0.24\textwidth}|p{0.32\textwidth}|p{0.32\textwidth}|}
 \hline
 \textbf{Parámetro} & \textbf{Valor} & \textbf{Qué controla} \\ \hline
-Pesos $w(t)$ & Creación 1,00; mentoría 0,95; colaboración y fundación 0,85; exposición 0,70; empleo 0,65; relación profesional y trabajo 0,60; amistad y matrimonio 0,50; parentesco y filiación 0,45; evento 0,30; boda 0,20; tipo desconocido 0,40 & Peso artístico de cada tipo de relación \\ \hline
+Pesos $w(t)$ & Creación 1,00; mentoría 0,95; colaboración y fundación 0,85; influencia 0,80; exposición 0,70; empleo 0,65; relación profesional y descubrimiento 0,60; amistad, matrimonio, transacción comercial y crítica 0,50; parentesco y filiación 0,45; evento 0,30; boda y divorcio 0,20; tipo desconocido 0,40 & Peso artístico de cada tipo de relación \\ \hline
 Pesos por rol & Mentoría: maestro 0,95; alumno 0,60 & Asimetría entre maestro y alumno \\ \hline
-Tipos equivalentes & \texttt{STUDENT\_OF} y \texttt{Apprenticeship} $\to$ mentoría & Tipos nuevos que significan lo mismo \\ \hline
+Tipos equivalentes & \texttt{STUDENT\_OF} y \texttt{Apprenticeship} $\to$ mentoría; los nombres del diseño anterior (\texttt{Exposition}, \texttt{coworking}, \texttt{Fund}, \texttt{Related}) $\to$ los nuevos & Tipos nuevos o antiguos que significan lo mismo \\ \hline
 Tabla $T$ & Tabla~\ref{tab:transmision}; por defecto 0,3 & Qué se transmite a dos saltos \\ \hline
 $\phi$ & Creador y obra 1,0; organización 0,8; persona no creadora 0,6 & Lo no artístico transmite menos \\ \hline
 $\beta$ & 1 & Reparto entre participantes \\ \hline
@@ -702,7 +708,7 @@ RETURN idEntidad, elementId(i) AS idIntermedio, labels(i) AS etiquetas,
        elementId(otra) AS idOtra, type(r2) AS via, properties(r2) AS participacion
 \end{lstlisting}
 
-La consulta devuelve las propiedades en bruto, y el servidor busca en ellas la credibilidad con los nombres de la configuración (Algoritmo~\ref{alg:credibilidad}). Así, cuando se sepa cómo la guarda REFRACTS, no habrá que cambiar la consulta. \TODO{comprobar las consultas con la base de datos real; añadir las relaciones directas, el periodo y el lugar.}
+La consulta devuelve las propiedades en bruto, y el servidor busca en ellas la credibilidad con los nombres de la configuración (Algoritmo~\ref{alg:credibilidad}): en el diseño actual, la \texttt{reliability} de las fuentes. Si REFRACTS la cambia de sitio o de nombre, no habrá que cambiar la consulta. \TODO{comprobar las consultas con la base de datos real; añadir las relaciones directas, el periodo y el lugar.}
 
 \subsection{Configuración y datos simulados}
 
@@ -710,7 +716,7 @@ La clasificación de las etiquetas, los límites de la regla y la lectura de la 
 
 \begin{lstlisting}[style=codigo, caption={Lectura de la credibilidad en \texttt{servidor/configuracion.json}.}, label={lst:config-credibilidad}]
 "credibilidad": {
-  "propiedades": ["credibility", "credibilidad", "confidence", "reliability"],
+  "propiedades": ["reliability", "credibility", "credibilidad", "confidence"],
   "escala": "auto",
   "valoresTexto": { "alta": 0.9, "media": 0.6, "baja": 0.3 },
   "deFuentes": true,
@@ -718,15 +724,16 @@ La clasificación de las etiquetas, los límites de la regla y la lectura de la 
 }
 \end{lstlisting}
 
-Para desarrollar sin Neo4j, \texttt{RepositorioSimulado} implementa la misma interfaz sobre un JSON con la forma de REFRACTS. Hay dos juegos de datos. El pequeño (\texttt{simulado}), generado con semilla fija, tiene 1552 nodos y 2623 relaciones e incluye a propósito casos límite: once intermediarios con más de 10 participantes (el mayor, con 58), un tipo sin peso propio (\texttt{Apprenticeship}) y relaciones directas entre personas (\texttt{STUDENT\_OF}). El grande (\texttt{simuladaGrande}) tiene unas 25\,000 entidades con distribuciones de cola larga y, de forma opcional, credibilidades y registros falsos para medir la medida de relevancia en el laboratorio (RNF-33).
+Para desarrollar sin Neo4j, \texttt{RepositorioSimulado} implementa la misma interfaz sobre un JSON con la forma de REFRACTS. Hay dos juegos de datos. El pequeño (\texttt{simulado}), generado con semilla fija, tiene 1574 nodos y 2642 relaciones e incluye a propósito casos límite: once intermediarios con más de 10 participantes (el mayor, con 58), un tipo sin peso propio (\texttt{Apprenticeship}) y relaciones directas entre personas (\texttt{STUDENT\_OF}). El grande (\texttt{simuladaGrande}) tiene unas 25\,000 entidades con distribuciones de cola larga y, de forma opcional, credibilidades y registros falsos para medir la medida de relevancia en el laboratorio (RNF-33).
 
 \subsection{Dudas abiertas}
 \label{sec:bd-dudas}
 
 \begin{itemize}
-  \item Cómo guardará REFRACTS la credibilidad: nombre de la propiedad, escala y si estará en el dato, en la participación o en la fuente.
-  \item Erratas en etiquetas (\texttt{Ubication}, \texttt{Employement}, \texttt{OCURRED\_AT}); si se corrigen, basta con cambiar la configuración.
-  \item Si \texttt{PRODUCED} y \texttt{CREATE} son la misma relación entre una creación y su obra.
+  \item La escala de \texttt{reliability} en \texttt{ExternalSource} (de 0 a 1, de 0 a 100 o un texto); el servidor acepta las tres.
+  \item Erratas en nombres (\texttt{BussinnesMan}, \texttt{BussinessTransaction}, \texttt{CRITITIZED}, \texttt{Employement}, \texttt{OCURRED\_DURING} y \texttt{rol} en \texttt{INFLUENCED}); si se corrigen, basta con cambiar la configuración.
+  \item Qué une \texttt{Residence} (personas que vivieron juntas, una persona y un lugar, o un artista y una institución) y si \texttt{Engagement} es un encargo o un contrato: de ello depende su peso.
+  \item Las relaciones sin tipo entre \texttt{Light}, \texttt{Textile} y \texttt{Design}, que seguramente son un \texttt{IS\_A} que falta.
   \item Si los subtipos son varias etiquetas en un mismo nodo o nodos de una taxonomía.
   \item La falta de un identificador estable, ya que \texttt{elementId} no lo garantiza (RF-35).
   \item El tamaño de la base de datos, que afecta al índice de nombres que se descarga al arrancar.

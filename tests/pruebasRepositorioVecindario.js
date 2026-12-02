@@ -21,13 +21,13 @@ import { RELACIONES_EJEMPLO, CONTEXTO_PRUEBAS } from './utilidadesPruebas.js';
 function crearContexto() {
   return {
     idioma: "es",
-    nombresTipos: { Mentorship: "Mentoría", Paint: "Pintura", Creation: "Creación", Exposition: "Exposición" },
+    nombresTipos: { Mentorship: "Mentoría", Paint: "Pintura", Creation: "Creación", Exhibition: "Exposición" },
     etiquetasEntidad: { Person: "PERSONA", Organization: "ORGANIZACION", HeritageItem: "OBRA_DE_ARTE" },
     tipos: [
       { id: "Mentorship", padres: ["Relationship"] },
       { id: "Paint", padres: ["Creation", "Event"] },
-      { id: "Exposition", padres: ["Event"] },
-      { id: "Marriage", padres: ["Related", "Relationship"] },
+      { id: "Exhibition", padres: ["Event"] },
+      { id: "Marriage", padres: ["FamilyRelationship", "Relationship"] },
       { id: "STUDENT_OF", padres: [] }
     ]
   };
@@ -52,7 +52,7 @@ function crearVecindarioDePrueba() {
         roles: { B: "autor" }, periodo: null, lugar: null, fecha: "1910" },
       { id: "p2|A|C", idIntermedio: "p2", origen: "A", destino: "C", tipo: "Paint", padres: ["Creation", "Event"],
         roles: {}, periodo: null, lugar: null, fecha: null },
-      { id: "e1|C|D", idIntermedio: "e1", origen: "C", destino: "D", tipo: "Exposition", padres: ["Event"],
+      { id: "e1|C|D", idIntermedio: "e1", origen: "C", destino: "D", tipo: "Exhibition", padres: ["Event"],
         roles: {}, periodo: null, lugar: null, fecha: null }
     ]
   };
@@ -131,10 +131,10 @@ prueba("RepositorioVecindario: un solo TipoRelacion por id, con nombre, padres y
 
 prueba("RepositorioVecindario: los colores se reparten sobre todos los tipos en orden alfabético", async function () {
   const repositorio = new RepositorioVecindario(crearVecindarioDePrueba(), crearContexto());
-  // Orden alfabético de los tipos del contexto: Exposition, Marriage, Mentorship, Paint, STUDENT_OF.
-  comprobarIgual((await buscarTipo(repositorio, "Exposition")).getColor(), PaletaColores.colorPara(1), "Exposition, el 2.º (tras COINCIDENCIAS)");
+  // Orden alfabético de los tipos del contexto: Exhibition, Marriage, Mentorship, Paint, STUDENT_OF.
+  comprobarIgual((await buscarTipo(repositorio, "Exhibition")).getColor(), PaletaColores.colorPara(1), "Exhibition, el 2.º (tras COINCIDENCIAS)");
   comprobarIgual((await buscarTipo(repositorio, "Mentorship")).getColor(), PaletaColores.colorPara(3), "Mentorship, el 4.º");
-  // Orden: COINCIDENCIAS, Exposition, Marriage, Mentorship, Paint, STUDENT_OF.
+  // Orden: COINCIDENCIAS, Exhibition, Marriage, Mentorship, Paint, STUDENT_OF.
   comprobarIgual((await buscarTipo(repositorio, "Paint")).getColor(), PaletaColores.colorPara(4),
     "Paint, el 5.º (tras COINCIDENCIAS, el tipo de las aristas sintéticas)");
 });
@@ -154,7 +154,7 @@ prueba("RepositorioVecindario: mismo color para el mismo tipo en dos vecindarios
         roles: {}, periodo: null, lugar: null, fecha: null }
     ]
   }, crearContexto());
-  const tipos = ["Mentorship", "Paint", "Exposition", "STUDENT_OF"];
+  const tipos = ["Mentorship", "Paint", "Exhibition", "STUDENT_OF"];
   for (let i = 0; i < tipos.length; i++) {
     comprobarIgual((await buscarTipo(segundo, tipos[i])).getColor(), (await buscarTipo(primero, tipos[i])).getColor(),
       "color de " + tipos[i]);
@@ -255,7 +255,7 @@ prueba("RepositorioVecindario: va acumulando tandas y sabe qué entidades tiene 
 
 prueba("RepositorioVecindario: las relaciones guardan participantes, dibujable y nombre, sin relevancia", async function () {
   const datos = crearVecindarioDePrueba();
-  datos.relaciones.push({ id: "e9|A|B", idIntermedio: "e9", origen: "A", destino: "B", tipo: "Exposition",
+  datos.relaciones.push({ id: "e9|A|B", idIntermedio: "e9", origen: "A", destino: "B", tipo: "Exhibition",
     padres: ["Event"], roles: {}, nombre: "Gran exposición", periodo: null, lugar: null, fecha: null,
     participantes: 40, dibujable: false });
   const repositorio = new RepositorioVecindario(datos, crearContexto());

@@ -16,7 +16,7 @@ const ETIQUETAS_ENTIDAD = { Person: "PERSONA", Organization: "ORGANIZACION", Her
 
 const MENTORIA = new TipoRelacion("Mentorship", "Mentoría", "#000000", ["Relationship"]);
 const AMISTAD = new TipoRelacion("Friendship", "Amistad", "#000000", ["Relationship"]);
-const EXPOSICION = new TipoRelacion("Exposition", "Exposición", "#000000", ["Event"]);
+const EXPOSICION = new TipoRelacion("Exhibition", "Exposición", "#000000", ["Event"]);
 const CREACION = new TipoRelacion("Creation", "Creación", "#000000", ["Event"]);
 const PINTURA = new TipoRelacion("Paint", "Pintura", "#000000", ["Creation", "Event"]);
 const EMPLEO = new TipoRelacion("Employement", "Empleo", "#000000", ["Professional"]);

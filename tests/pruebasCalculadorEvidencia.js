@@ -65,8 +65,8 @@ prueba("CalculadorEvidencia: una relación declarada da certeza 1", function () 
 
 prueba("CalculadorEvidencia: 3 coincidencias de 2 participantes dan certeza 1 − 0,6³ = 0,784 sin tope (v3) y " +
   "1 − 0,92³ = 0,221 con él", function () {
-  const cache = crearCache([relacionDePrueba("e1", "a", "b", "Exposition", 2), relacionDePrueba("e2", "a", "b", "Exposition", 2),
-    relacionDePrueba("e3", "a", "b", "Exposition", 2)]);
+  const cache = crearCache([relacionDePrueba("e1", "a", "b", "Exhibition", 2), relacionDePrueba("e2", "a", "b", "Exhibition", 2),
+    relacionDePrueba("e3", "a", "b", "Exhibition", 2)]);
   comprobarIgual(redondear(evidencia(crearCalculador(), cache, "a", "b").getCerteza()), redondear(1 - Math.pow(0.92, 3)),
     "con tope: cada una, 0,4 × 0,2");
   const ev = evidencia(crearCalculador(configuracionV3()), cache, "a", "b");
@@ -78,7 +78,7 @@ prueba("CalculadorEvidencia: 3 coincidencias de 2 participantes dan certeza 1 �
 prueba("CalculadorEvidencia: multiplexidad, 10 exposiciones de 4 suman menos con ρ = 0,5 que con ρ = 1", function () {
   const relaciones = [];
   for (let i = 0; i < 10; i++) {
-    relaciones.push(relacionDePrueba("e" + i, "a", "b", "Exposition", 4));
+    relaciones.push(relacionDePrueba("e" + i, "a", "b", "Exhibition", 4));
   }
   const cache = crearCache(relaciones);
   const conRho = evidencia(crearCalculador(configuracionV3()), cache, "a", "b");
@@ -110,7 +110,7 @@ prueba("CalculadorEvidencia: el rol del otro cambia el peso según el sentido", 
 prueba("CalculadorEvidencia: «tipos» guarda todos los tipos con su fuerza", function () {
   const relaciones = [relacionDePrueba("f", "a", "b", "Friendship", 2)];
   for (let i = 0; i < 5; i++) {
-    relaciones.push(relacionDePrueba("e" + i, "a", "b", "Exposition", 4));
+    relaciones.push(relacionDePrueba("e" + i, "a", "b", "Exhibition", 4));
   }
   relaciones[1].fecha = "1906";
   const ev = evidencia(crearCalculador(configuracionV3()), crearCache(relaciones), "a", "b");
@@ -119,16 +119,16 @@ prueba("CalculadorEvidencia: «tipos» guarda todos los tipos con su fuerza", fu
   const porId = {};
   for (let i = 0; i < tipos.length; i++) {
     porId[tipos[i].tipo.getId()] = tipos[i].fuerza;
-    if (tipos[i].tipo.getId() === "Exposition") {
+    if (tipos[i].tipo.getId() === "Exhibition") {
       comprobarIgual(tipos[i].periodos.length, 5, "los periodos de las 5 exposiciones");
       comprobarIgual(tipos[i].periodos[0].desde, 1906, "el de la que tiene fecha");
       comprobarIgual(tipos[i].periodos[1], null, "null en las que no tienen");
     }
   }
   comprobarIgual(redondear(porId.Friendship), 0.5, "Amistad");
-  comprobarIgual(Math.round(porId.Exposition * 1000) / 1000, 0.542, "5 exposiciones con ρ = 0,5");
-  comprobarIgual(ev.getTipoPrincipal().getId(), "Exposition", "el principal es el de mayor fuerza");
-  comprobarIgual(redondear(ev.getFuerza()), redondear(1 - (1 - porId.Friendship) * (1 - porId.Exposition)),
+  comprobarIgual(Math.round(porId.Exhibition * 1000) / 1000, 0.542, "5 exposiciones con ρ = 0,5");
+  comprobarIgual(ev.getTipoPrincipal().getId(), "Exhibition", "el principal es el de mayor fuerza");
+  comprobarIgual(redondear(ev.getFuerza()), redondear(1 - (1 - porId.Friendship) * (1 - porId.Exhibition)),
     "F combina los tipos sin descuento");
   comprobarIgual(ev.getRelaciones().length, 6, "guarda las 6 relaciones");
 });
@@ -145,8 +145,8 @@ prueba("CalculadorEvidencia: si dos tipos empatan, el principal no depende del o
 
 prueba("CalculadorEvidencia: Creation no es coincidencia aunque herede de Event; obra y museo tampoco", function () {
   const cache = crearCache([
-    relacionDePrueba("expo", "a", "b", "Exposition", 4),
-    relacionDePrueba("expo", "obra", "museo", "Exposition", 4, { via: { obra: "IS_EXPOSED", museo: "OCURRED_AT" } }),
+    relacionDePrueba("expo", "a", "b", "Exhibition", 4),
+    relacionDePrueba("expo", "obra", "museo", "Exhibition", 4, { via: { obra: "EXHIBITED", museo: "HOSTED_BY" } }),
     relacionDePrueba("crea", "a", "b", "Creation", 3)
   ]);
   const calculador = crearCalculador();
@@ -172,7 +172,7 @@ prueba("CalculadorEvidencia: elige los directos por F × C × fE ≥ umbralDirec
   const cache = crearCache([
     relacionDePrueba("m", "a", "b", "Mentorship", 2),
     relacionDePrueba("crea", "a", "obra", "Creation", 2),
-    relacionDePrueba("e40", "a", "museo", "Exposition", 40)
+    relacionDePrueba("e40", "a", "museo", "Exhibition", 40)
   ]);
   const eleccion = crearCalculador().elegirDirectos(cache.entidad("a"), cache.relacionesDe("a"));
   const ids = [];
@@ -192,8 +192,8 @@ prueba("CalculadorEvidencia: los textos (coincidencias, declaradas y vínculo)",
   comprobarIgual(CalculadorEvidencia.contar(3, "exposición"), "3 exposiciones", "plural en -ón");
   comprobarIgual(CalculadorEvidencia.contar(2, "evento"), "2 eventos", "plural en vocal");
   const calculador = crearCalculador();
-  const coincidencias = crearCache([relacionDePrueba("e1", "a", "b", "Exposition", 2),
-    relacionDePrueba("e2", "a", "b", "Exposition", 5)]);
+  const coincidencias = crearCache([relacionDePrueba("e1", "a", "b", "Exhibition", 2),
+    relacionDePrueba("e2", "a", "b", "Exhibition", 5)]);
   const soloCoincidencias = evidencia(calculador, coincidencias, "a", "b");
   comprobarIgual(calculador.textoCoincidencias(soloCoincidencias), "2 exposiciones", "coincidencias");
   comprobarIgual(calculador.textoDeclaradas(soloCoincidencias), "", "sin declaradas");
@@ -203,7 +203,7 @@ prueba("CalculadorEvidencia: los textos (coincidencias, declaradas y vínculo)",
   comprobarIgual(calculador.textoDeclaradas(conRol), "Mentoría (su maestro)", "declarada con rol");
   comprobarIgual(calculador.textoVinculo(conRol), "su maestro", "vínculo con rol");
   const dosVinculos = crearCache([relacionDePrueba("m", "a", "b", "Mentorship", 2, { roles: { b: "mestre" } }),
-    relacionDePrueba("k", "a", "b", "coworking", 2)]);
+    relacionDePrueba("k", "a", "b", "Collaboration", 2)]);
   comprobarIgual(calculador.textoVinculo(evidencia(calculador, dosVinculos, "a", "b")), "su maestro, Colaboración",
     "se dicen todos los tipos declarados: el que hace entrar a un deducido puede no ser el más fuerte");
 });

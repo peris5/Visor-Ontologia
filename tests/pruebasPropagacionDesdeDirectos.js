@@ -63,7 +63,7 @@ prueba("Propagación: un nodo a 3 saltos no aparece", function () {
   // La colección donde está «Paseo» (Ana → Joaquín → Paseo → Colección).
   const escenario = escenarioAna();
   escenario.entidades.coleccion = ["Organization", "Colección"];
-  escenario.parejas.push({ a: "paseo", b: "coleccion", pruebas: [rel("Exposition", null, null, "coleccion")] });
+  escenario.parejas.push({ a: "paseo", b: "coleccion", pruebas: [rel("Exhibition", null, null, "coleccion")] });
   const resultados = calcularEscenario(escenario);
   comprobar(resultados.has("paseo"), "Paseo (2 saltos) sí");
   comprobar(!resultados.has("coleccion"), "la colección (3 saltos) no");
@@ -140,7 +140,7 @@ prueba("Propagación: un vecino con muy poca evidencia y sin padres también apa
   // Antes solo salían los directos y los deducidos por alguno.
   const escenario = escenarioAna();
   escenario.entidades.tomas = ["Person", "Tomás Roig"];
-  escenario.parejas.push({ a: "ana", b: "tomas", pruebas: [EscenariosPrueba.evento("Exposition", 50)] });
+  escenario.parejas.push({ a: "ana", b: "tomas", pruebas: [EscenariosPrueba.evento("Exhibition", 50)] });
   const tomas = calcularEscenario(escenario).get("tomas");
   comprobarIgual(tomas.getOrigen(), OrigenRelevancia.DEDUCIDA, "no llega a directo");
   comprobarIgual(tomas.getPadre(), null, "sin padres");

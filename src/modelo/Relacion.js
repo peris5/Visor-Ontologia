@@ -19,7 +19,7 @@ import { TipoRelacion } from './TipoRelacion.js';
  *  - participantesPorClase: cuántas de cada clase ({ PERSONA: 3,
  *    OBRA_DE_ARTE: 8 }); entre dos personas solo cuentan las personas;
  *  - via: el tipo de la relación de la BD que une cada extremo al
- *    intermediario, en bruto (PARTICIPATES_IN, OCURRED_AT, IS_EXPOSED...).
+ *    intermediario, en bruto (PARTICIPATES_IN, HOSTED_BY, EXHIBITED...).
  *    Dice, por ejemplo, cuál de los dos es el lugar del evento;
  *  - idsIntermediarios: los ids originales si el servidor ha juntado varios
  *    registros del mismo evento (si no, solo idIntermedio);
@@ -227,7 +227,7 @@ export class Relacion {
    * El tipo de la relación de la BD que une un extremo al intermediario.
    *
    * @param {Entidad} entidad - el origen o el destino.
-   * @returns {string} en bruto («OCURRED_AT»), o "" si no hay (una relación directa).
+   * @returns {string} en bruto («HOSTED_BY»), o "" si no hay (una relación directa).
    */
   getVia(entidad) {
     if (this.#via.has(entidad.getId())) {

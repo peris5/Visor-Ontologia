@@ -35,7 +35,7 @@ def test_auxiliares() -> None:
 
 def test_intermediarios_incluida_una_etiqueta_inventada() -> None:
     clasificador = crear_clasificador()
-    assert clasificador.es_intermediario(["Relationship", "Related", "Marriage"])
+    assert clasificador.es_intermediario(["Relationship", "FamilyRelationship", "Marriage"])
     assert clasificador.es_intermediario(["Event", "Birth"])
     # Una etiqueta que no está en ningún sitio es un intermediario.
     assert clasificador.es_intermediario(["Commission"])
@@ -44,8 +44,9 @@ def test_intermediarios_incluida_una_etiqueta_inventada() -> None:
 
 def test_etiqueta_mas_especifica() -> None:
     clasificador = crear_clasificador()
-    assert clasificador.mas_especifica(["Event", "Creation", "Paint"]) == "Paint"
-    assert clasificador.mas_especifica(["Paint", "Event", "Creation"]) == "Paint"
+    assert clasificador.mas_especifica(["HeritageItem", "Man-made", "Artistic", "Painting"]) == "Painting"
+    assert clasificador.mas_especifica(["Painting", "HeritageItem", "Artistic"]) == "Painting"
+    assert clasificador.mas_especifica(["Event", "Exhibition"]) == "Exhibition"
     assert clasificador.mas_especifica(["Relationship", "Professional", "Apprenticeship"]) == "Apprenticeship"
     assert clasificador.mas_especifica(["Event"]) == "Event"
     assert clasificador.mas_especifica([]) == ""
@@ -55,10 +56,25 @@ def test_etiqueta_mas_especifica() -> None:
 
 def test_padres_en_orden() -> None:
     clasificador = crear_clasificador()
-    assert clasificador.padres("Marriage") == ["Related", "Relationship"]
-    assert clasificador.padres("Paint") == ["Creation", "Event"]
+    assert clasificador.padres("Marriage") == ["FamilyRelationship", "Relationship"]
+    assert clasificador.padres("Painting") == ["Artistic", "Man-made", "HeritageItem"]
+    assert clasificador.padres("Collaboration") == ["Professional", "Relationship"]
     assert clasificador.padres("Apprenticeship") == ["Professional", "Relationship"]
     assert clasificador.padres("STUDENT_OF") == []
+
+
+def test_subtipos_nuevos_por_la_jerarquia_sin_escribirlos_en_el_codigo() -> None:
+    # Diseño del 02/12: subtipos de persona, organización y obra.
+    clasificador = crear_clasificador()
+    assert clasificador.tipo_entidad(["Sculptor"]) == "PERSONA"
+    assert clasificador.tipo_entidad(["BussinnesMan"]) == "PERSONA"
+    assert clasificador.tipo_entidad(["Company"]) == "ORGANIZACION"
+    assert clasificador.tipo_entidad(["EducationalCenter"]) == "ORGANIZACION"
+    assert clasificador.tipo_entidad(["Painting"]) == "OBRA_DE_ARTE"
+    assert clasificador.tipo_entidad(["Organic"]) == "OBRA_DE_ARTE"
+    assert clasificador.tipo_entidad(["Document"]) == "OBRA_DE_ARTE"
+    for auxiliar in ["Location", "Material", "Technique"]:
+        assert clasificador.es_auxiliar([auxiliar])
 
 
 def test_un_ciclo_en_la_jerarquia_no_cuelga() -> None:

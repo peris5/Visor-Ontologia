@@ -3,7 +3,9 @@ import { TipoEntidad } from './TipoEntidad.js';
 
 /**
  * Un bien patrimonial (:HeritageItem). La creación no es un campo: es un
- * evento (Creation, Paint, Design) que la une con su autor.
+ * evento (Creation, con CREATED) que la une con su autor. Qué clase de obra
+ * es (Painting, Sculpture, Furniture...) va en sus etiquetas, y los
+ * materiales y técnicas, en nodos Material y Technique (se ven en el detalle).
  */
 export class ObraDeArte extends Entidad {
   #dimensiones;

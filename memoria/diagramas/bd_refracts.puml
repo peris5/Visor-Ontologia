@@ -1,10 +1,11 @@
 @startuml bd_refracts
-' Modelo de REFRACTS en Neo4j (docs/diseno_bd_refracts.json). Azul: entidad;
-' naranja: intermediario; verde: auxiliar; discontinuo: agrupación (no es
-' etiqueta de la BD). Sin propiedades de relevancia: la aplicación solo lee.
-' «credibility?»: propiedad opcional que lee el servidor (nombres en
-' credibilidad.propiedades de servidor/configuracion.json); aún no está
-' fijado cómo la guardará REFRACTS.
+' Modelo de REFRACTS en Neo4j (docs/diseno_bd_refracts.json, diseño del
+' 02/12/2026), resumido. Azul: entidad; naranja: intermediario; verde:
+' auxiliar; discontinuo: agrupación (no es etiqueta de la BD). Sin
+' propiedades de relevancia: la aplicación solo lee. La credibilidad es la
+' reliability de ExternalSource (credibilidad.propiedades de
+' servidor/configuracion.json). El modelo completo está en el capítulo 4
+' (refracts_modelo.puml).
 !include estilo.iuml
 skinparam class {
   BackgroundColor<<entidad>> #E8F0FE
@@ -23,60 +24,72 @@ hide <<agrupacion>> stereotype
 class "«Entidad»" as Entidad <<agrupacion>>
 class Person <<entidad>> {
   name, lastName
+  <i>Creator, BussinnesMan…</i>
 }
 class Organization <<entidad>> {
   name_es/ca/en
+  <i>Company, EducationalCenter…</i>
 }
 class HeritageItem <<entidad>> {
   name_es/ca/en
+  <i>Man-made, Natural…</i>
 }
+class Document <<entidad>>
 
 class "«Intermediario»" as Intermediario <<agrupacion>> {
   name_es/ca/en
-  <i>credibility?</i>
 }
 class Relationship <<intermediario>> {
   <i>Mentorship, Friendship,</i>
-  <i>Marriage, Employement…</i>
+  <i>FamilyRelationship, Professional,</i>
+  <i>Residence…</i>
 }
+class Influence <<intermediario>>
 class Event <<intermediario>> {
-  <i>Work, Wedding,</i>
-  <i>Birth, Death, Live…</i>
+  <i>Wedding, Divorce, Birth, Death,</i>
+  <i>BussinessTransaction</i>
 }
-class Creation <<intermediario>> {
-  <i>Paint, Design</i>
-}
-class Fund <<intermediario>>
-class Exposition <<intermediario>>
+class Creation <<intermediario>>
+class Founding <<intermediario>>
+class Exhibition <<intermediario>>
+class "Critique, Discovering" as Critica <<intermediario>>
 
 class Period <<auxiliar>> {
-  from, to
+  startDate, endDate
 }
-class Ubication <<auxiliar>>
+class Location <<auxiliar>>
+class "Material, Technique" as Material <<auxiliar>>
 class Image <<auxiliar>>
 class ExternalSource <<auxiliar>> {
-  sourceType
-  <i>credibility?</i>
+  <i>Book, Web, API</i>
+  <b>reliability</b>
 }
 
 Entidad <|-- Person
 Entidad <|-- Organization
 Entidad <|-- HeritageItem
+HeritageItem <|-- Document
 Intermediario <|-- Relationship
 Intermediario <|-- Event
+Relationship <|-- Influence
 Event <|-- Creation
-Event <|-- Fund
-Event <|-- Exposition
+Event <|-- Founding
+Event <|-- Exhibition
+Event <|-- Critica
 
-Person -- Relationship : HAS_ROLE_IN\n<i>role, credibility?</i>
-Person -- Event : PARTICIPATES_IN\n<i>role, credibility?</i>
-Creation -- HeritageItem : PRODUCED / CREATE
-Fund -- Organization : CREATE
-Exposition -- HeritageItem : IS_EXPOSED
-Intermediario -- Organization : OCURRED_AT\n(lugar)
+Person -- Relationship : HAS_ROLE_IN\n<i>role</i>
+Person -- Event : PARTICIPATES_IN\n<i>role</i>
+Creation -- HeritageItem : CREATED
+Founding -- Organization : FOUNDED
+Exhibition -- HeritageItem : EXHIBITED
+Critica -- HeritageItem : CRITITIZED,\nDISCOVERED
+Influence -- HeritageItem : INFLUENCED\n<i>rol</i>
+Document -- HeritageItem : REFERENCE
+Intermediario -- Organization : HOSTED_BY\n(lugar)
 Intermediario -- Period : OCURRED_DURING
-Intermediario -- Ubication : TOOK_PLACE_AT
-Organization -- Ubication : LOCATED_IN
+Intermediario -- Location : TOOK_PLACE_AT
+Organization -- Location : LOCATED_IN
+HeritageItem -- Material : MADE_OF_MATERIAL,\nAPPLIED_TECHNIQUE…
 Intermediario -- ExternalSource : HAS_EXTERNAL_SOURCE
 Entidad -- ExternalSource : HAS_EXTERNAL_SOURCE
 Entidad -- Image : HAS_IMAGE

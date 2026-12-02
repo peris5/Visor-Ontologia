@@ -146,3 +146,52 @@ prueba("Equivalencias: con la configuración y los datos de verdad, STUDENT_OF y
   }
   comprobarIgual(vistos.STUDENT_OF + "," + vistos.Apprenticeship, "6,10", "las que hay en los datos");
 });
+/** El escenario de Ana con todas sus exposiciones registradas con el nombre antiguo (Exposition). */
+function anaConNombresAntiguos() {
+  const escenario = EscenariosPrueba.copiaProfunda(escenarioAna());
+  for (let i = 0; i < escenario.parejas.length; i++) {
+    const pruebas = escenario.parejas[i].pruebas;
+    for (let k = 0; k < pruebas.length; k++) {
+      if (pruebas[k].tipo === "Exhibition") {
+        pruebas[k].tipo = "Exposition";
+      }
+    }
+  }
+  return escenario;
+}
+
+prueba("Equivalencias: una Exposition del diseño anterior da la misma fuerza que una Exhibition", function () {
+  const configuracion = configuracionEscenario();
+  configuracion.tiposEquivalentes = { STUDENT_OF: "Mentorship", Apprenticeship: "Mentorship", Exposition: "Exhibition" };
+  const piezas = crearPiezas(configuracion);
+  const nueva = new RepositorioVecindario(construirDatos(escenarioAna()), contextoEscenario());
+  const antigua = new RepositorioVecindario(construirDatos(anaConNombresAntiguos()), contextoEscenario());
+  const conNueva = piezas.estrategia.calcular(nueva.entidad("ana"), nueva);
+  const conAntigua = crearPiezas(configuracion).estrategia.calcular(antigua.entidad("ana"), antigua);
+  let comparados = 0;
+  for (const [id, resultado] of conNueva) {
+    const otro = conAntigua.get(id);
+    comprobar(otro !== undefined, id + " también está con los nombres antiguos");
+    comprobarIgual(redondear(otro.getFuerza()), redondear(resultado.getFuerza()), id + ": fuerza");
+    comprobarIgual(redondear(otro.getCerteza()), redondear(resultado.getCerteza()), id + ": certeza");
+    comparados = comparados + 1;
+  }
+  comprobarIgual(comparados, conAntigua.size, "los mismos nodos");
+  // Luis: amistad y cinco exposiciones; Marta, solo coincidencias.
+  comprobarIgual(Math.round(conAntigua.get("luis").getRelevancia() * 1000) / 1000, 0.624, "Luis, como en la Tabla del ejemplo");
+  comprobar(conAntigua.get("marta").getCerteza() < 1, "Marta sigue siendo una coincidencia");
+});
+
+prueba("Equivalencias: sin la equivalencia, una Exposition ya no es una coincidencia", function () {
+  const antigua = new RepositorioVecindario(construirDatos(anaConNombresAntiguos()), contextoEscenario());
+  const resultados = crearPiezas(configuracionEscenario()).estrategia.calcular(antigua.entidad("ana"), antigua);
+  comprobarIgual(resultados.get("marta").getCerteza(), 1, "se toma por una relación declarada");
+});
+
+prueba("Equivalencias: public/relevancia.json trae las de los nombres antiguos de REFRACTS", function () {
+  const equivalentes = CONFIGURACION_RELEVANCIA.tiposEquivalentes;
+  comprobarIgual(equivalentes.Exposition, "Exhibition", "Exposition");
+  comprobarIgual(equivalentes.coworking, "Collaboration", "coworking");
+  comprobarIgual(equivalentes.Fund, "Founding", "Fund");
+  comprobarIgual(equivalentes.Related, "FamilyRelationship", "Related");
+});

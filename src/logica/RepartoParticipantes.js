@@ -10,7 +10,7 @@ import { TipoEntidad } from '../modelo/TipoEntidad.js';
  * E2. ENTRE DOS PERSONAS SOLO CUENTAN LAS PERSONAS (contarSoloPersonas). En
  *   una exposición con tres artistas, ocho obras y la galería hay 12
  *   entidades, y exponer juntos valía 0,7 × 2/12 = 0,12. Una mentoría con el
- *   taller donde ocurrió (OCURRED_AT) tenía 3 y bajaba de 0,95 a 0,63. Las
+ *   taller donde ocurrió (HOSTED_BY) tenía 3 y bajaba de 0,95 a 0,63. Las
  *   obras y el lugar no diluyen lo que une a dos personas: si los dos
  *   extremos son personas, n = número de personas. En cualquier otra pareja,
  *   n = todas las entidades.
@@ -21,9 +21,11 @@ import { TipoEntidad } from '../modelo/TipoEntidad.js';
  *   contaban como relación declarada (certeza 1). Ahora, en un
  *   intermediario cuyo tipo EXACTO está en tiposCoincidencia, toda pareja es
  *   coincidencia salvo que uno de sus extremos sea el lugar del evento: está
- *   unido al intermediario por una relación de relacionesLugar (OCURRED_AT:
+ *   unido al intermediario por una relación de relacionesLugar (HOSTED_BY:
  *   la galería, el museo). El tipo se compara sin herencia porque Creation
- *   hereda de Event y no debe contar.
+ *   hereda de Event y no debe contar; sí cuenta el tipo al que equivale
+ *   (tiposEquivalentes): una Exposition del diseño anterior es una
+ *   Exhibition.
  *
  * E5. UNA COINCIDENCIA VALE COMO MUCHO UN TOPE (topeCoincidencia). Los
  *   eventos se registran desde fuentes muy distintas (anécdotas, vídeos,
@@ -50,13 +52,16 @@ export class RepartoParticipantes {
   #coincidenciaSalvoLugar;
   #lugarSinReparto;
   #tope;
+  #equivalencias;
 
   /**
    * @param {Object} configuracion - { betaParticipantes, tiposCoincidencia, relacionesLugar,
    *   contarSoloPersonas, coincidenciaSalvoLugar, lugarSinReparto (false si
    *   faltan), topeCoincidencia (null o sin poner: sin tope) }
+   * @param {EquivalenciasTipos} equivalencias - opcional: para que un tipo
+   *   equivalente a uno de tiposCoincidencia también lo sea.
    */
-  constructor(configuracion) {
+  constructor(configuracion, equivalencias) {
     const beta = configuracion.betaParticipantes;
     if (typeof beta !== "number" || Number.isNaN(beta) || beta <= 0) {
       throw new Error("En public/relevancia.json, betaParticipantes debe ser un número mayor que 0.");
@@ -77,6 +82,10 @@ export class RepartoParticipantes {
     this.#contarSoloPersonas = configuracion.contarSoloPersonas === true;
     this.#coincidenciaSalvoLugar = configuracion.coincidenciaSalvoLugar === true;
     this.#lugarSinReparto = configuracion.lugarSinReparto === true;
+    this.#equivalencias = null;
+    if (equivalencias !== undefined && equivalencias !== null) {
+      this.#equivalencias = equivalencias;
+    }
     this.#tope = null;
     const tope = configuracion.topeCoincidencia;
     if (tope !== undefined && tope !== null) {
@@ -99,12 +108,19 @@ export class RepartoParticipantes {
   }
 
   /**
-   * ¿El tipo (exacto, sin herencia) está en tiposCoincidencia?
+   * ¿El tipo (exacto, sin herencia) o aquel al que equivale está en tiposCoincidencia?
    *
    * @param {TipoRelacion} tipo
    */
   esTipoDeCoincidencia(tipo) {
-    return this.#tiposCoincidencia.has(tipo.getId());
+    if (this.#tiposCoincidencia.has(tipo.getId())) {
+      return true;
+    }
+    if (this.#equivalencias === null) {
+      return false;
+    }
+    const equivalente = this.#equivalencias.getEquivalente(tipo);
+    return equivalente !== null && this.#tiposCoincidencia.has(equivalente);
   }
 
   /**

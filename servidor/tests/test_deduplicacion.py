@@ -23,14 +23,19 @@ def configuracion_con(deduplicar: bool) -> Configuracion:
 
 def evento(grafo: dict[str, Any], id_evento: str, etiquetas: list[str], personas: list[str], lugar: str | None,
            fecha: str) -> None:
-    """Añade al grafo un evento con esas personas, en un lugar y una fecha."""
+    """Añade al grafo un evento con esas personas, en un lugar (HOSTED_BY) y
+    con un periodo que empieza en esa fecha (startDate).
+    """
     grafo["nodos"].append({"id": id_evento, "etiquetas": etiquetas, "propiedades": {"name_es": id_evento}})
     for persona in personas:
         grafo["relaciones"].append({"id": id_evento + persona, "tipo": "PARTICIPATES_IN", "desde": persona,
                                     "hasta": id_evento, "propiedades": {"role": "expositora"}})
     if lugar is not None:
-        grafo["relaciones"].append({"id": id_evento + lugar, "tipo": "OCURRED_AT", "desde": id_evento, "hasta": lugar,
-                                    "propiedades": {"date": fecha}})
+        grafo["relaciones"].append({"id": id_evento + lugar, "tipo": "HOSTED_BY", "desde": id_evento, "hasta": lugar,
+                                    "propiedades": {}})
+    grafo["nodos"].append({"id": id_evento + "_periodo", "etiquetas": ["Period"], "propiedades": {"startDate": fecha}})
+    grafo["relaciones"].append({"id": id_evento + "_cuando", "tipo": "OCURRED_DURING", "desde": id_evento,
+                                "hasta": id_evento + "_periodo", "propiedades": {}})
 
 
 def crear_grafo() -> dict[str, Any]:
@@ -41,7 +46,7 @@ def crear_grafo() -> dict[str, Any]:
     nodos.append({"id": "obra", "etiquetas": ["HeritageItem"], "propiedades": {"name_es": "obra"}})
     nodos.append({"id": "galeria", "etiquetas": ["Organization"], "propiedades": {"name_es": "galeria"}})
     nodos.append({"id": "museo", "etiquetas": ["Organization"], "propiedades": {"name_es": "museo"}})
-    return {"jerarquia": {"Exposition": "Event", "Wedding": "Event", "Creation": "Event", "Creator": "Person"},
+    return {"jerarquia": {"Exhibition": "Event", "Wedding": "Event", "Creation": "Event", "Creator": "Person"},
             "nodos": nodos, "relaciones": []}
 
 
@@ -62,8 +67,8 @@ def con(lista: list[dict[str, Any]], id_otra: str) -> list[dict[str, Any]]:
 
 def test_participantes_por_clase_via_y_fecha() -> None:
     grafo = crear_grafo()
-    evento(grafo, "expo", ["Event", "Exposition"], ["ana", "bea"], "galeria", "1920-05-14")
-    grafo["relaciones"].append({"id": "x", "tipo": "IS_EXPOSED", "desde": "expo", "hasta": "obra", "propiedades": {}})
+    evento(grafo, "expo", ["Event", "Exhibition"], ["ana", "bea"], "galeria", "1920-05-14")
+    grafo["relaciones"].append({"id": "x", "tipo": "EXHIBITED", "desde": "expo", "hasta": "obra", "propiedades": {}})
     lista = relaciones(grafo, "ana")
     assert len(lista) == 3
     for relacion in lista:
@@ -72,8 +77,8 @@ def test_participantes_por_clase_via_y_fecha() -> None:
         assert relacion["fecha"] == "1920-05-14"
         assert relacion["via"]["ana"] == "PARTICIPATES_IN"
         assert "idsIntermediarios" not in relacion
-    assert con(lista, "galeria")[0]["via"] == {"ana": "PARTICIPATES_IN", "galeria": "OCURRED_AT"}
-    assert con(lista, "obra")[0]["via"] == {"ana": "PARTICIPATES_IN", "obra": "IS_EXPOSED"}
+    assert con(lista, "galeria")[0]["via"] == {"ana": "PARTICIPATES_IN", "galeria": "HOSTED_BY"}
+    assert con(lista, "obra")[0]["via"] == {"ana": "PARTICIPATES_IN", "obra": "EXHIBITED"}
 
 
 def test_una_relacion_directa_no_tiene_vias() -> None:
@@ -87,8 +92,8 @@ def test_una_relacion_directa_no_tiene_vias() -> None:
 
 def test_dos_registros_del_mismo_tipo_lugar_y_dia_son_un_evento() -> None:
     grafo = crear_grafo()
-    evento(grafo, "e1", ["Event", "Exposition"], ["ana", "bea", "carla"], "galeria", "1920-05-14")
-    evento(grafo, "e2", ["Event", "Exposition"], ["ana", "bea", "dora"], "galeria", "1920-05-14")
+    evento(grafo, "e1", ["Event", "Exhibition"], ["ana", "bea", "carla"], "galeria", "1920-05-14")
+    evento(grafo, "e2", ["Event", "Exhibition"], ["ana", "bea", "dora"], "galeria", "1920-05-14")
     lista = relaciones(grafo, "ana")
     # Con Bea solo una, y también con Carla (solo en e1) y con Dora (solo en e2).
     for otra in ["bea", "carla", "dora", "galeria"]:
@@ -104,8 +109,8 @@ def test_dos_registros_del_mismo_tipo_lugar_y_dia_son_un_evento() -> None:
 
 def test_con_la_deduplicacion_apagada_son_dos() -> None:
     grafo = crear_grafo()
-    evento(grafo, "e1", ["Event", "Exposition"], ["ana", "bea"], "galeria", "1920-05-14")
-    evento(grafo, "e2", ["Event", "Exposition"], ["ana", "bea"], "galeria", "1920-05-14")
+    evento(grafo, "e1", ["Event", "Exhibition"], ["ana", "bea"], "galeria", "1920-05-14")
+    evento(grafo, "e2", ["Event", "Exhibition"], ["ana", "bea"], "galeria", "1920-05-14")
     assert len(con(relaciones(grafo, "ana", False), "bea")) == 2
     assert len(con(relaciones(grafo, "ana", True), "bea")) == 1
 
@@ -113,12 +118,12 @@ def test_con_la_deduplicacion_apagada_son_dos() -> None:
 def test_no_se_juntan_sin_dia_sin_lugar_o_si_algo_es_distinto() -> None:
     casos = [
         # (tipo, lugar y fecha del primero, tipo, lugar y fecha del segundo)
-        (["Event", "Exposition"], "galeria", "1920", ["Event", "Exposition"], "galeria", "1920"),
-        (["Event", "Exposition"], "galeria", "1920-05", ["Event", "Exposition"], "galeria", "1920-05"),
-        (["Event", "Exposition"], None, "", ["Event", "Exposition"], None, ""),
-        (["Event", "Exposition"], "galeria", "1920-05-14", ["Event", "Exposition"], "museo", "1920-05-14"),
-        (["Event", "Exposition"], "galeria", "1920-05-14", ["Event", "Exposition"], "galeria", "1920-06-02"),
-        (["Event", "Exposition"], "galeria", "1920-05-14", ["Event", "Wedding"], "galeria", "1920-05-14"),
+        (["Event", "Exhibition"], "galeria", "1920", ["Event", "Exhibition"], "galeria", "1920"),
+        (["Event", "Exhibition"], "galeria", "1920-05", ["Event", "Exhibition"], "galeria", "1920-05"),
+        (["Event", "Exhibition"], None, "", ["Event", "Exhibition"], None, ""),
+        (["Event", "Exhibition"], "galeria", "1920-05-14", ["Event", "Exhibition"], "museo", "1920-05-14"),
+        (["Event", "Exhibition"], "galeria", "1920-05-14", ["Event", "Exhibition"], "galeria", "1920-06-02"),
+        (["Event", "Exhibition"], "galeria", "1920-05-14", ["Event", "Wedding"], "galeria", "1920-05-14"),
         # Creation hereda de Event, pero no está en tiposCoincidencia (se compara el tipo exacto).
         (["Event", "Creation"], "galeria", "1920-05-14", ["Event", "Creation"], "galeria", "1920-05-14"),
     ]
@@ -129,10 +134,41 @@ def test_no_se_juntan_sin_dia_sin_lugar_o_si_algo_es_distinto() -> None:
         assert len(con(relaciones(grafo, "ana"), "bea")) == 2, str(caso)
 
 
+def test_la_fecha_para_juntar_sale_del_startdate_del_periodo() -> None:
+    # Con el diseño del 02/12 la fecha ya no está en la relación del lugar:
+    # una «date» en HOSTED_BY no se usa, y sin día en startDate no se juntan.
+    grafo = crear_grafo()
+    evento(grafo, "e1", ["Event", "Exhibition"], ["ana", "bea"], "galeria", "1920")
+    evento(grafo, "e2", ["Event", "Exhibition"], ["ana", "bea"], "galeria", "1920")
+    for relacion in grafo["relaciones"]:
+        if relacion["tipo"] == "HOSTED_BY":
+            relacion["propiedades"]["date"] = "1920-05-14"
+    assert len(con(relaciones(grafo, "ana"), "bea")) == 2
+    # Con startDate con día (y hora), sí.
+    for nodo in grafo["nodos"]:
+        if "Period" in nodo["etiquetas"]:
+            nodo["propiedades"]["startDate"] = "1920-05-14T18:00"
+    juntas = con(relaciones(grafo, "ana"), "bea")
+    assert len(juntas) == 1
+    assert juntas[0]["fecha"] == "1920-05-14"
+
+
+def test_el_lugar_antiguo_ocurred_at_ya_no_es_el_lugar() -> None:
+    # Con relacionesLugar = ["HOSTED_BY"], OCURRED_AT es una unión más: no
+    # sirve para juntar eventos.
+    grafo = crear_grafo()
+    evento(grafo, "e1", ["Event", "Exhibition"], ["ana", "bea"], "galeria", "1920-05-14")
+    evento(grafo, "e2", ["Event", "Exhibition"], ["ana", "bea"], "galeria", "1920-05-14")
+    for relacion in grafo["relaciones"]:
+        if relacion["tipo"] == "HOSTED_BY":
+            relacion["tipo"] = "OCURRED_AT"
+    assert len(con(relaciones(grafo, "ana"), "bea")) == 2
+
+
 def test_deduplicar_no_cambia_el_grafo() -> None:
     grafo = crear_grafo()
-    evento(grafo, "e1", ["Event", "Exposition"], ["ana", "bea"], "galeria", "1920-05-14")
-    evento(grafo, "e2", ["Event", "Exposition"], ["ana", "carla"], "galeria", "1920-05-14")
+    evento(grafo, "e1", ["Event", "Exhibition"], ["ana", "bea"], "galeria", "1920-05-14")
+    evento(grafo, "e2", ["Event", "Exhibition"], ["ana", "carla"], "galeria", "1920-05-14")
     repositorio = RepositorioSimulado(grafo, 0, cargar_configuracion())
     antes = repositorio.get_grafo()
     asyncio.run(repositorio.obtener_relaciones(["ana", "bea", "carla"]))

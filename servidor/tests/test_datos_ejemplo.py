@@ -103,13 +103,15 @@ def test_todas_las_relaciones_apuntan_a_nodos_que_existen() -> None:
 
 
 def test_tamano_de_los_datos() -> None:
-    contador = {"Person": 0, "Organization": 0, "HeritageItem": 0, "Ubication": 0}
+    contador = {"Person": 0, "Organization": 0, "HeritageItem": 0, "Location": 0}
     for nodo in leer_datos()["nodos"]:
         for etiqueta in contador:
             if etiqueta in nodo["etiquetas"]:
                 contador[etiqueta] = contador[etiqueta] + 1
-    # 120 personas al azar, más las 6 del escenario de Ana Ferrer y sus 38 de relleno.
-    assert contador == {"Person": 164, "Organization": 27, "HeritageItem": 64, "Ubication": 15}
+    # 120 personas al azar, más las 6 del escenario de Ana Ferrer, sus 38 de
+    # relleno y las 2 de las novedades del diseño del 02/12 (un escultor y un
+    # empresario); 2 obras más por las novedades (un documento y una pieza natural).
+    assert contador == {"Person": 166, "Organization": 27, "HeritageItem": 66, "Location": 15}
 
 
 def test_las_relaciones_de_las_pruebas_del_navegador_estan_al_dia() -> None:

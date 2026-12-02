@@ -138,6 +138,9 @@ class ProyectorRelaciones:
     # endDate; la fecha exacta de un evento es su startDate si tiene día.
     PROPIEDADES_ROL = ["role", "rol"]
     PROPIEDAD_INICIO = "startDate"
+    PROPIEDAD_FIN = "endDate"
+    # Nombres del diseño anterior (12/11/2026), que se aceptan como alias.
+    ALIAS_PERIODO = {"startDate": "from", "endDate": "to"}
     # Solo en los datos simulados grandes: un registro falso inventado a propósito.
     PROPIEDAD_FALSO = "falsoSimulado"
     # Una fecha exacta, con día.
@@ -310,14 +313,29 @@ class ProyectorRelaciones:
                     return self.__papeles[padre]
         return None
 
-    def fecha(self, id_nodo: str) -> str | None:
-        """La fecha exacta del nodo: el startDate de su periodo, si tiene día
-        (AAAA-MM-DD). Con solo el año, None: el año ya está en el periodo.
+    def periodo(self, id_nodo: str) -> dict[str, Any] | None:
+        """Las propiedades del periodo del nodo (copiadas), o None. Si el
+        periodo usa los nombres antiguos (from y to) y no los nuevos, se
+        copian también como startDate y endDate.
         """
         nodo_periodo = self.auxiliar(id_nodo, "periodo")
         if nodo_periodo is None:
             return None
-        inicio = nodo_periodo["propiedades"].get(ProyectorRelaciones.PROPIEDAD_INICIO)
+        propiedades = dict(nodo_periodo["propiedades"])
+        for nuevo in ProyectorRelaciones.ALIAS_PERIODO:
+            antiguo = ProyectorRelaciones.ALIAS_PERIODO[nuevo]
+            if propiedades.get(nuevo) is None and propiedades.get(antiguo) is not None:
+                propiedades[nuevo] = propiedades[antiguo]
+        return propiedades
+
+    def fecha(self, id_nodo: str) -> str | None:
+        """La fecha exacta del nodo: el startDate de su periodo, si tiene día
+        (AAAA-MM-DD). Con solo el año, None: el año ya está en el periodo.
+        """
+        propiedades = self.periodo(id_nodo)
+        if propiedades is None:
+            return None
+        inicio = propiedades.get(ProyectorRelaciones.PROPIEDAD_INICIO)
         if isinstance(inicio, str) and ProyectorRelaciones.FECHA_CON_DIA.match(inicio) is not None:
             return inicio[0:10]
         return None
@@ -567,9 +585,7 @@ class ProyectorRelaciones:
         if datos["nombre"] == "":
             datos["nombre"] = self.nombre_en_idioma(self.__nodos[id_registro]["propiedades"])
         if datos["periodo"] is None:
-            nodo_periodo = self.auxiliar(id_registro, "periodo")
-            if nodo_periodo is not None:
-                datos["periodo"] = nodo_periodo["propiedades"]
+            datos["periodo"] = self.periodo(id_registro)
         if datos["lugar"] is None:
             nodo_lugar = self.auxiliar(id_registro, "lugar")
             if nodo_lugar is not None:

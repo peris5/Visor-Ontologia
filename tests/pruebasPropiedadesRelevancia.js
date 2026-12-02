@@ -34,6 +34,10 @@ prueba("Propiedades: son 24 y se cumplen también con los valores de public/rele
   }
 });
 
+prueba("Propiedades: P4 da lo del prototipo v5.1 (su escenario usa un Event en lugar de Work)", function () {
+  comprobarIgual(porClave(CON_LA_V5).get("P4").detalle, "10 exposiciones 0.627 · 4 tipos 0.939", "P4");
+});
+
 prueba("Propiedades: los números de P11 a P16 son los del prototipo", function () {
   const mapa = porClave(CON_LA_V5);
   comprobarIgual(mapa.get("P11").detalle, "Paseo con 400 coexpositores 0.32 · sin ellos 0.32", "P11");

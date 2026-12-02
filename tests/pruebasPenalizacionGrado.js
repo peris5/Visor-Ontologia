@@ -23,7 +23,7 @@ prueba("PenalizacionGrado: con grado 1000, h = log 12 / log 1002 ≈ 0,36; con 3
   comprobarIgual(Math.round(penalizacion.getFactorDeGrado(300) * 100) / 100, 0.44, "≈ 0,44");
 });
 
-/** Joaquín, con 60 obras (Creation), 400 coexpositores (Exposition) y Ana (Mentorship). */
+/** Joaquín, con 60 obras (Creation), 400 coexpositores (Exhibition) y Ana (Mentorship). */
 function joaquinProlifico(porTipo) {
   const cache = EscenariosPrueba.cache(EscenariosPrueba.maestroProlifico(true));
   const penalizacion = new PenalizacionGrado({ gradoReferencia: 10, penalizacionPorTipo: porTipo });
@@ -34,10 +34,10 @@ function joaquinProlifico(porTipo) {
 prueba("PenalizacionGrado: con penalizacionPorTipo cuenta solo las entidades unidas por el tipo pedido", function () {
   const p = joaquinProlifico(true);
   comprobarIgual(p.penalizacion.getGrado(p.joaquin, p.cache.getTipo("Creation")), 60, "obras");
-  comprobarIgual(p.penalizacion.getGrado(p.joaquin, p.cache.getTipo("Exposition")), 400, "coexpositores");
+  comprobarIgual(p.penalizacion.getGrado(p.joaquin, p.cache.getTipo("Exhibition")), 400, "coexpositores");
   comprobarIgual(p.penalizacion.getGrado(p.joaquin, p.cache.getTipo("Mentorship")), 1, "alumnas");
   comprobarIgual(p.penalizacion.getGrado(p.joaquin, p.cache.getTipo("Event")), 0,
-    "se compara el tipo exacto: Exposition hereda de Event y no cuenta");
+    "se compara el tipo exacto: Exhibition hereda de Event y no cuenta");
   comprobarIgual(p.penalizacion.getFactor(p.joaquin, p.cache.getTipo("Mentorship")), 1, "con una alumna no penaliza");
 });
 

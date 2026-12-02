@@ -157,7 +157,7 @@ prueba("ClienteServicio: ya no tiene los métodos de los incrementos anteriores"
 });
 
 prueba("ClienteServicio: obtenerTipos pide su ruta", async function () {
-  await conFetchFalso(200, "[{\"id\":\"Marriage\",\"padres\":[\"Related\"]}]", async function (urlsPedidas) {
+  await conFetchFalso(200, "[{\"id\":\"Marriage\",\"padres\":[\"FamilyRelationship\"]}]", async function (urlsPedidas) {
     const tipos = await new ClienteServicio("/api").obtenerTipos();
     comprobarIgual(urlsPedidas[0], "/api/tipos", "URL");
     comprobarIgual(tipos[0].id, "Marriage", "devuelve el JSON tal cual");
@@ -171,7 +171,7 @@ prueba("ClienteServicio: convertirDetalle crea eventos, imágenes, fuentes y ubi
     eventos: [{
       id: "e1", tipo: "Birth", padres: ["Event"], sinRelacion: true, rol: null,
       propiedades: { name_es: "Nacimiento de Ana", name_ca: "Naixement d'Ana" },
-      periodo: { from: "1861", to: "1861", description: "" },
+      periodo: { startDate: "1861", endDate: "1861", description: "" },
       lugar: { name_es: "Játiva", name_ca: "Xàtiva" }, fecha: "1861",
       participantes: [{ id: "n9", etiquetas: ["Organization"], propiedades: { name_ca: "Museu" } }]
     }],
@@ -191,4 +191,29 @@ prueba("ClienteServicio: convertirDetalle crea eventos, imágenes, fuentes y ubi
   comprobarIgual(detalle.getFuentes()[0].getTipo(), "Book", "subtipo de la fuente");
   comprobarIgual(detalle.getFuentes()[0].getActualizada(), "1998-01-01", "sin dateUpdated, la de la fuente");
   comprobarIgual(detalle.getUbicacion().join(", "), "València, Espanya", "ubicación");
+  comprobarIgual(detalle.getMateriales().length, 0, "sin materiales");
+});
+
+prueba("ClienteServicio: convertirDetalle de una obra (diseño del 02/12): materiales, técnicas y fuentes", function () {
+  const contexto = { idioma: "es", etiquetasEntidad: { HeritageItem: "OBRA_DE_ARTE" } };
+  const detalle = ClienteServicio.convertirDetalle({
+    id: "n146", eventos: [], imagenes: [], ubicacion: [],
+    materiales: [{ name_es: "Óleo sobre lienzo", name_ca: "Oli sobre llenç" }],
+    tecnicas: [{ name_es: "Pintura al óleo" }, { name_en: "Lithography" }],
+    fuentes: [
+      { id: "f1", etiquetas: ["ExternalSource", "Book"], tipo: "Book",
+        propiedades: { name: "Catálogo", publisher: "Editorial Nueva", published: "1998", reliability: 0.85 } },
+      { id: "f2", etiquetas: ["ExternalSource", "Book"], tipo: "Book",
+        propiedades: { name: "Diccionario", Editorial: "Editorial Antigua", Published: "1950" } }
+    ]
+  }, contexto);
+  comprobarIgual(detalle.getMateriales().join(","), "Óleo sobre lienzo", "materiales en el idioma");
+  comprobarIgual(detalle.getTecnicas().join(","), "Pintura al óleo,Lithography", "técnicas (si falta el idioma, otro)");
+  const fuentes = detalle.getFuentes();
+  comprobarIgual(fuentes[0].getEditorial(), "Editorial Nueva", "publisher");
+  comprobarIgual(fuentes[0].getPublicada(), "1998", "published");
+  comprobarIgual(fuentes[0].getFiabilidad(), "0.85", "reliability");
+  comprobarIgual(fuentes[1].getEditorial(), "Editorial Antigua", "Editorial, el nombre antiguo");
+  comprobarIgual(fuentes[1].getPublicada(), "1950", "Published, el nombre antiguo");
+  comprobarIgual(fuentes[1].getFiabilidad(), "", "sin fiabilidad");
 });

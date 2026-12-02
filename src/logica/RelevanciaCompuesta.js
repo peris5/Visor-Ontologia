@@ -13,7 +13,7 @@ import { EquivalenciasTipos } from './EquivalenciasTipos.js';
  *    el otro es mi maestro; «Mentorship.aprendiz» = 0,60: es mi alumno),
  *    también por los padres del tipo. Si no hay, el de pesosRelevancia
  *    (public/relevancia.json); si el tipo no tiene, el de su padre más
- *    cercano que tenga (Paint → Creation); si ninguno, pesoPorDefecto. Un
+ *    cercano que tenga (Marriage → FamilyRelationship); si ninguno, pesoPorDefecto. Un
  *    tipo con equivalente usa los de este (EquivalenciasTipos).
  *    Por el rol, la relevancia de una relación puede ser distinta en cada
  *    sentido (la evidencia es dirigida, ver CalculadorEvidencia).
@@ -69,7 +69,7 @@ export class RelevanciaCompuesta extends EstrategiaRelevancia {
       this.#pesosPorRol = configuracion.pesosPorRol;
     }
     this.#pesoPorDefecto = RelevanciaCompuesta.#entre0y1(configuracion.pesoPorDefecto, "pesoPorDefecto");
-    this.#reparto = new RepartoParticipantes(configuracion);
+    this.#reparto = new RepartoParticipantes(configuracion, this.#equivalencias);
     this.#factorTiempoMinimo = RelevanciaCompuesta.#entre0y1(configuracion.factorTiempoMinimo, "factorTiempoMinimo");
     this.#tauTiempoAnios = RelevanciaCompuesta.#positivo(configuracion.tauTiempoAnios, "tauTiempoAnios");
     this.#factorTiempoSinFecha = RelevanciaCompuesta.#entre0y1(configuracion.factorTiempoSinFecha,

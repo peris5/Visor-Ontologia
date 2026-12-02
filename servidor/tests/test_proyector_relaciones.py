@@ -49,7 +49,7 @@ def test_una_relacion_por_pareja_con_el_tipo_mas_especifico_roles_periodo_y_luga
     assert mentoria["tipo"] == "Mentorship"
     assert mentoria["padres"] == ["Relationship"]
     assert mentoria["roles"] == {"ana": "maestra", "luis": "aprendiz"}
-    assert mentoria["periodo"] == {"from": "1902", "to": "1908", "description": ""}
+    assert mentoria["periodo"] == {"startDate": "1902", "endDate": "1908", "description": ""}
     assert mentoria["lugar"] == "Valencia"
 
 
@@ -62,24 +62,74 @@ def test_la_misma_pareja_desde_el_otro_lado_da_el_mismo_id() -> None:
 def test_persona_obra_por_creation() -> None:
     relaciones = por_intermediario(crear_proyector().relaciones_de("ana"), "pintura")
     assert len(relaciones) == 1
-    assert relaciones[0]["tipo"] == "Paint"
-    assert relaciones[0]["padres"] == ["Creation", "Event"]
+    assert relaciones[0]["tipo"] == "Creation"
+    assert relaciones[0]["padres"] == ["Event"]
     assert relaciones[0]["roles"] == {"ana": "autora"}
 
 
 def test_dos_uniones_a_la_misma_entidad_no_duplican() -> None:
-    # La pintura está unida a la obra por PRODUCED y por CREATE.
+    # La pintura está unida a la obra dos veces por CREATED.
     relaciones = por_intermediario(crear_proyector().relaciones_de("cuadro"), "pintura")
     assert len(relaciones) == 1
 
 
-def test_obra_organizacion_por_exposition_con_fecha() -> None:
+def test_obra_organizacion_por_exhibition_con_fecha() -> None:
     relaciones = por_intermediario(crear_proyector().relaciones_de("cuadro"), "expo")
     assert len(relaciones) == 1
     assert relaciones[0]["origen"] == "cuadro"
     assert relaciones[0]["destino"] == "museo"
-    assert relaciones[0]["tipo"] == "Exposition"
-    assert relaciones[0]["fecha"] == "1910"
+    assert relaciones[0]["tipo"] == "Exhibition"
+    # La fecha exacta es el startDate del periodo (tiene día).
+    assert relaciones[0]["fecha"] == "1910-05-14"
+    # El museo es el lugar (HOSTED_BY): la pareja obra–museo es declarada.
+    assert relaciones[0]["via"] == {"cuadro": "EXHIBITED", "museo": "HOSTED_BY"}
+
+
+def test_periodo_con_los_nombres_antiguos_from_y_to() -> None:
+    # Un Period del diseño anterior (from y to) llega también con startDate y endDate.
+    grafo = crear_grafo_pequeno()
+    for nodo in grafo["nodos"]:
+        if nodo["id"] == "periodo":
+            nodo["propiedades"] = {"from": "1902", "to": "1908"}
+        if nodo["id"] == "periodo_expo":
+            nodo["propiedades"] = {"from": "1910-05-14"}
+    proyector = crear_proyector(grafo)
+    mentoria = por_intermediario(proyector.relaciones_de("ana"), "mentoria")[0]
+    assert mentoria["periodo"] == {"from": "1902", "to": "1908", "startDate": "1902", "endDate": "1908"}
+    assert por_intermediario(proyector.relaciones_de("cuadro"), "expo")[0]["fecha"] == "1910-05-14"
+
+
+def test_si_estan_los_dos_nombres_manda_startdate() -> None:
+    grafo = crear_grafo_pequeno()
+    for nodo in grafo["nodos"]:
+        if nodo["id"] == "periodo":
+            nodo["propiedades"] = {"startDate": "1903", "from": "1902", "to": "1908"}
+    mentoria = por_intermediario(crear_proyector(grafo).relaciones_de("ana"), "mentoria")[0]
+    assert mentoria["periodo"]["startDate"] == "1903"
+    assert mentoria["periodo"]["endDate"] == "1908"
+
+
+def test_rol_como_alias_de_role() -> None:
+    # INFLUENCED usa «rol» en lugar de «role».
+    grafo = crear_grafo_pequeno()
+    for relacion in grafo["relaciones"]:
+        if relacion["id"] == "r2":
+            relacion["propiedades"] = {"rol": "aprendiz"}
+    mentoria = por_intermediario(crear_proyector(grafo).relaciones_de("ana"), "mentoria")[0]
+    assert mentoria["roles"] == {"ana": "maestra", "luis": "aprendiz"}
+
+
+def test_reference_es_una_relacion_directa_entre_dos_entidades() -> None:
+    # Document —REFERENCE→ HeritageItem: no hay que escribir su nombre en ningún sitio.
+    grafo = crear_grafo_pequeno()
+    grafo["nodos"].append({"id": "documento", "etiquetas": ["HeritageItem", "Document"], "propiedades": {}})
+    grafo["relaciones"].append({"id": "r40", "tipo": "REFERENCE", "desde": "documento", "hasta": "cuadro",
+                                "propiedades": {}})
+    relaciones = por_intermediario(crear_proyector(grafo).relaciones_de("cuadro"), "r40")
+    assert len(relaciones) == 1
+    assert relaciones[0]["tipo"] == "REFERENCE"
+    assert relaciones[0]["origen"] == "documento"
+    assert relaciones[0]["destino"] == "cuadro"
 
 
 def test_una_relacion_directa_conserva_el_sentido_de_la_flecha() -> None:

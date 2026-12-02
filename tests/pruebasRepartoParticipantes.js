@@ -35,32 +35,32 @@ function v3() {
 }
 
 prueba("Reparto: entre dos personas n cuenta solo personas; entre persona y obra, todas", function () {
-  const entrePersonas = relacion("a", "b", "Exposition", 12, { participantesPorClase: POR_CLASE });
-  const personaObra = relacion("a", "obra", "Exposition", 12, { participantesPorClase: POR_CLASE });
+  const entrePersonas = relacion("a", "b", "Exhibition", 12, { participantesPorClase: POR_CLASE });
+  const personaObra = relacion("a", "obra", "Exhibition", 12, { participantesPorClase: POR_CLASE });
   comprobarIgual(v4().getParticipantes(entrePersonas), 3, "dos personas (también Painter y Person sin subtipo)");
   comprobarIgual(v4().getParticipantes(personaObra), 12, "persona y obra");
   comprobarIgual(v3().getParticipantes(entrePersonas), 12, "apagado: todas");
-  comprobarIgual(v4().getParticipantes(relacion("a", "b", "Exposition", 12)), 12, "si no se sabe, todas");
+  comprobarIgual(v4().getParticipantes(relacion("a", "b", "Exhibition", 12)), 12, "si no se sabe, todas");
 });
 
 prueba("Reparto: en un evento todo es coincidencia salvo lo que une con el lugar", function () {
-  const viaLugar = { via: { galeria: "OCURRED_AT", a: "PARTICIPATES_IN", obra: "IS_EXPOSED" } };
-  comprobar(v4().esCoincidencia(relacion("a", "b", "Exposition", 12)), "dos personas");
-  comprobar(v4().esCoincidencia(relacion("obra", "otra", "Exposition", 12)), "dos obras del mismo evento");
-  comprobar(v4().esCoincidencia(relacion("a", "otra", "Exposition", 12)), "un artista y la obra de otro");
-  comprobar(!v4().esCoincidencia(relacion("obra", "galeria", "Exposition", 12, viaLugar)), "la obra y la galería");
-  comprobar(!v4().esCoincidencia(relacion("a", "galeria", "Exposition", 12, viaLugar)), "la artista y la galería");
+  const viaLugar = { via: { galeria: "HOSTED_BY", a: "PARTICIPATES_IN", obra: "EXHIBITED" } };
+  comprobar(v4().esCoincidencia(relacion("a", "b", "Exhibition", 12)), "dos personas");
+  comprobar(v4().esCoincidencia(relacion("obra", "otra", "Exhibition", 12)), "dos obras del mismo evento");
+  comprobar(v4().esCoincidencia(relacion("a", "otra", "Exhibition", 12)), "un artista y la obra de otro");
+  comprobar(!v4().esCoincidencia(relacion("obra", "galeria", "Exhibition", 12, viaLugar)), "la obra y la galería");
+  comprobar(!v4().esCoincidencia(relacion("a", "galeria", "Exhibition", 12, viaLugar)), "la artista y la galería");
   comprobar(!v4().esCoincidencia(relacion("a", "b", "Creation", 2)), "Creation hereda de Event, pero no está en la lista");
   comprobar(!v4().esCoincidencia(relacion("a", "b", "Friendship", 2)), "una Relationship");
-  comprobar(v3().esCoincidencia(relacion("a", "b", "Exposition", 12)), "apagado: solo dos personas...");
-  comprobar(!v3().esCoincidencia(relacion("obra", "otra", "Exposition", 12)), "...y no dos obras");
+  comprobar(v3().esCoincidencia(relacion("a", "b", "Exhibition", 12)), "apagado: solo dos personas...");
+  comprobar(!v3().esCoincidencia(relacion("obra", "otra", "Exhibition", 12)), "...y no dos obras");
 });
 
 prueba("Reparto: una coincidencia nunca vale más que el tope, y con muchos registrados vale 2/n", function () {
-  comprobarIgual(v4().getFactor(relacion("a", "b", "Exposition", 2)), 0.2, "2 registrados: el tope");
-  comprobarIgual(v4().getFactor(relacion("a", "b", "Exposition", 10)), 0.2, "10 registrados: justo el tope");
-  comprobarIgual(redondear(v4().getFactor(relacion("a", "b", "Exposition", 100))), 0.02, "100 registrados: 2/100");
-  comprobarIgual(redondear(v3().getFactor(relacion("a", "b", "Exposition", 4))), 0.5, "sin tope: 2/4");
+  comprobarIgual(v4().getFactor(relacion("a", "b", "Exhibition", 2)), 0.2, "2 registrados: el tope");
+  comprobarIgual(v4().getFactor(relacion("a", "b", "Exhibition", 10)), 0.2, "10 registrados: justo el tope");
+  comprobarIgual(redondear(v4().getFactor(relacion("a", "b", "Exhibition", 100))), 0.02, "100 registrados: 2/100");
+  comprobarIgual(redondear(v3().getFactor(relacion("a", "b", "Exhibition", 4))), 0.5, "sin tope: 2/4");
 });
 
 prueba("Reparto: lo declarado entre personas sigue siendo (2/n)^β", function () {
@@ -69,10 +69,21 @@ prueba("Reparto: lo declarado entre personas sigue siendo (2/n)^β", function ()
 });
 
 prueba("Reparto: lo que une con el lugar no se reparte", function () {
-  const extra = { via: { galeria: "OCURRED_AT" }, participantesPorClase: POR_CLASE };
-  comprobarIgual(v4().getFactor(relacion("obra", "galeria", "Exposition", 12, extra)), 1, "la obra y la galería");
-  comprobarIgual(redondear(v3().getFactor(relacion("obra", "galeria", "Exposition", 12, extra))), redondear(2 / 12),
+  const extra = { via: { galeria: "HOSTED_BY" }, participantesPorClase: POR_CLASE };
+  comprobarIgual(v4().getFactor(relacion("obra", "galeria", "Exhibition", 12, extra)), 1, "la obra y la galería");
+  comprobarIgual(redondear(v3().getFactor(relacion("obra", "galeria", "Exhibition", 12, extra))), redondear(2 / 12),
     "apagado: 2/n");
+});
+
+prueba("Reparto: el museo de una Exhibition (HOSTED_BY) y la obra expuesta son una pareja declarada y sin reparto", function () {
+  const extra = { via: { obra: "EXHIBITED", galeria: "HOSTED_BY" }, participantesPorClase: POR_CLASE };
+  const obraMuseo = relacion("obra", "galeria", "Exhibition", 12, extra);
+  comprobar(!v4().esCoincidencia(obraMuseo), "declarada");
+  comprobarIgual(v4().getFactor(obraMuseo), 1, "sin reparto");
+  // Con el nombre antiguo del lugar (OCURRED_AT), la galería ya no es el lugar.
+  const antigua = relacion("obra", "galeria", "Exhibition", 12,
+    { via: { obra: "IS_EXPOSED", galeria: "OCURRED_AT" }, participantesPorClase: POR_CLASE });
+  comprobar(v4().esCoincidencia(antigua), "OCURRED_AT ya no marca el lugar");
 });
 
 prueba("Reparto: rechaza un tope que no es un número entre 0 y 1", function () {

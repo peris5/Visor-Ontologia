@@ -1,6 +1,7 @@
 /**
- * Cuándo ocurrió algo: un nodo Period (from, to, description) unido a una
- * relación o a un evento.
+ * Cuándo ocurrió algo: un nodo Period (startDate, endDate, description) unido
+ * a una relación o a un evento. Acepta también los nombres del diseño
+ * anterior de la base de datos (from y to).
  */
 export class Periodo {
   #desde;
@@ -18,7 +19,8 @@ export class Periodo {
     if (propiedades === undefined || propiedades === null) {
       return null;
     }
-    return new Periodo(propiedades.from, propiedades.to, propiedades.description);
+    return new Periodo(Periodo.#primera(propiedades.startDate, propiedades.from),
+      Periodo.#primera(propiedades.endDate, propiedades.to), propiedades.description);
   }
 
   getDesde() {
@@ -51,6 +53,14 @@ export class Periodo {
       return "hasta " + this.#hasta;
     }
     return this.#descripcion;
+  }
+
+  /** El nombre nuevo si tiene valor; si no, el antiguo. */
+  static #primera(nuevo, antiguo) {
+    if (nuevo !== undefined && nuevo !== null && nuevo !== "") {
+      return nuevo;
+    }
+    return antiguo;
   }
 
   static #texto(valor) {

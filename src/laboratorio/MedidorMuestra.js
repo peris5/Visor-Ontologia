@@ -37,7 +37,7 @@ export class MedidorMuestra {
   }
 
   /**
-   * @param {Object} muestra - la de /api/muestra: { ids, intermediariosIgnorados, eventosJuntados }.
+   * @param {Object} muestra - la de /api/muestra: { ids, intermediariosIgnorados, eventosJuntados, diseno }.
    * @param {Object} configuracion - la de public/relevancia.json. Si lleva «umbral» (solo
    *   para el laboratorio), se mide con ese umbral y no con el del servidor.
    * @param {Function} alAvanzar - opcional: recibe cuántas van.

@@ -1,10 +1,12 @@
 @startuml refracts_modelo
-' Capítulo 4. Modelo de datos de REFRACTS (docs/diseno_bd_refracts.json):
-' cada etiqueta es una clase, IS_A es una generalización y cada tipo de
-' relación de Neo4j, una asociación con sus propiedades entre llaves.
-' Azul: entidad; naranja: intermediario; verde: auxiliar; discontinuo:
-' agrupación (no es etiqueta). «credibility?»: propiedad opcional que lee
-' el servidor (aún no se sabe cómo la guardará REFRACTS).
+' Capítulo 4. Modelo de datos de REFRACTS (docs/diseno_bd_refracts.json, diseño
+' del 02/12/2026): cada etiqueta es una clase, IS_A es una generalización y
+' cada tipo de relación de Neo4j, una asociación con sus propiedades entre
+' llaves. Azul: entidad; naranja: intermediario; verde: auxiliar; discontinuo:
+' agrupación (no es etiqueta). Los subtipos sin propiedades ni relaciones
+' propias se escriben en cursiva dentro de su padre. Los nombres van como en
+' la base de datos, erratas incluidas (BussinnesMan, BussinessTransaction,
+' Employement, CRITITIZED, rol).
 !include estilo.iuml
 skinparam class {
   BackgroundColor<<entidad>> #E8F0FE
@@ -20,75 +22,126 @@ hide <<intermediario>> stereotype
 hide <<auxiliar>> stereotype
 hide <<agrupacion>> stereotype
 
+' ── Entidades ──
 class "«Entidad»" as Entidad <<agrupacion>>
 class Person <<entidad>> {
   name, lastName
 }
-class Creator <<entidad>>
-class Painter <<entidad>>
+class Creator <<entidad>> {
+  <i>Painter, Designer, Sculptor</i>
+}
+class BussinnesMan <<entidad>>
 class Organization <<entidad>> {
   name_es, name_ca, name_en
+  <i>Company, EducationalCenter,</i>
+  <i>Association</i>
 }
 class HeritageItem <<entidad>> {
   name_es, name_ca, name_en
+  dimensions
+}
+class "Man-made" as ManMade <<entidad>> {
+  <i>Artistic: Painting, Sculpture, Drawing</i>
+  <i>Design: Furniture, Toy, Poster,</i>
+  <i>Light, Textile</i>
+}
+class Document <<entidad>>
+class Natural <<entidad>> {
+  <i>Organic, Inorganic</i>
 }
 
+' ── Intermediarios ──
 class "«Intermediario»" as Intermediario <<agrupacion>> {
   name_es, name_ca, name_en
-  <i>credibility?</i>
 }
 class Relationship <<intermediario>>
-class Related <<intermediario>>
-class Marriage <<intermediario>>
+class FamilyRelationship <<intermediario>> {
+  <i>Marriage, Filiation</i>
+}
 class Mentorship <<intermediario>>
 class Friendship <<intermediario>>
 class Professional <<intermediario>> {
-  <i>Employement, coworking</i>
+  <i>Employement, Collaboration,</i>
+  <i>Engagement</i>
 }
+class Influence <<intermediario>>
+class Residence <<intermediario>>
 class Event <<intermediario>> {
-  <i>Work, Wedding, Fund,</i>
-  <i>Birth, Death, Live</i>
+  <i>Wedding, Divorce, Birth, Death,</i>
+  <i>BussinessTransaction</i>
 }
-class Creation <<intermediario>> {
-  <i>Paint, Design</i>
-}
-class Exposition <<intermediario>>
+class Creation <<intermediario>>
+class Exhibition <<intermediario>>
+class Founding <<intermediario>>
+class Critique <<intermediario>>
+class Discovering <<intermediario>>
 
+' ── Auxiliares ──
 class Period <<auxiliar>> {
-  from, to
+  startDate, endDate, description
 }
-class Ubication <<auxiliar>>
-class Image <<auxiliar>>
+class Location <<auxiliar>> {
+  name_es, name_ca, name_en
+  adminLevel, coordinates
+}
+class Material <<auxiliar>> {
+  name_es, name_ca, name_en
+}
+class Technique <<auxiliar>> {
+  name_es, name_ca, name_en
+}
+class Image <<auxiliar>> {
+  url, caption
+}
 class ExternalSource <<auxiliar>> {
-  <i>Book, Web, API</i>
-  <i>credibility?</i>
+  name, url, lastUpdated, isAutomated
+  <b>reliability</b>
+  <i>Book {ISBN, publisher, published},</i>
+  <i>Web {scrapable}, API</i>
 }
 
 Entidad <|-- Person
 Entidad <|-- Organization
 Entidad <|-- HeritageItem
 Person <|-- Creator
-Creator <|-- Painter
+Person <|-- BussinnesMan
+HeritageItem <|-- ManMade
+HeritageItem <|-- Natural
+ManMade <|-- Document
 Intermediario <|-- Relationship
 Intermediario <|-- Event
-Relationship <|-- Related
-Related <|-- Marriage
+Relationship <|-- FamilyRelationship
 Relationship <|-- Mentorship
 Relationship <|-- Friendship
 Relationship <|-- Professional
+Relationship <|-- Influence
+Relationship <|-- Residence
 Event <|-- Creation
-Event <|-- Exposition
+Event <|-- Exhibition
+Event <|-- Founding
+Event <|-- Critique
+Event <|-- Discovering
 
-Person -- Relationship : HAS_ROLE_IN\n{role, credibility?}
-Person -- Event : PARTICIPATES_IN\n{role, credibility?}
-Creation -- HeritageItem : PRODUCED, CREATE
-Exposition -- HeritageItem : IS_EXPOSED
-Intermediario -- Organization : OCURRED_AT\n(lugar)
+Person -- Relationship : HAS_ROLE_IN\n{role}
+Person -- Event : PARTICIPATES_IN\n{role}
+Creation -- ManMade : CREATED
+Exhibition -- HeritageItem : EXHIBITED
+Critique -- HeritageItem : CRITITIZED
+Discovering -- HeritageItem : DISCOVERED
+Influence -- HeritageItem : INFLUENCED\n{rol}
+Founding -- Organization : FOUNDED
+Document -- HeritageItem : REFERENCE
+Intermediario -- Organization : HOSTED_BY\n(lugar)
 Intermediario -- Period : OCURRED_DURING
-Intermediario -- Ubication : TOOK_PLACE_AT
-Organization -- Ubication : LOCATED_IN
-Ubication -- Ubication : IS_IN
-Intermediario -- ExternalSource : HAS_EXTERNAL_SOURCE\n{credibility?}
+Intermediario -- Location : TOOK_PLACE_AT
+Intermediario -- Intermediario : CAUSED, LED_TO
+Organization -- Location : LOCATED_IN
+Location -- Location : IS_IN
+ManMade -- Material : MADE_OF_MATERIAL
+Natural -- Material : CONSIST_OF_MATERIAL
+ManMade -- Technique : APPLIED_TECHNIQUE
+Intermediario -- ExternalSource : HAS_EXTERNAL_SOURCE\n{externalId, dateUpdated}
 Entidad -- ExternalSource : HAS_EXTERNAL_SOURCE
-Entidad -- Image : HAS_IMAGE
+Image -- ExternalSource : HAS_EXTERNAL_SOURCE
+Entidad -- Image : HAS_IMAGE\n{order}
 @enduml

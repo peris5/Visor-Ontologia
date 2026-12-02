@@ -18,9 +18,16 @@
  * un tipo equivalente heredan la equivalencia. No se encadenan (si A equivale a
  * B y B a C, A se comporta como B).
  *
- * Solo afecta a qué valores se buscan. El tipo sigue siendo el suyo en la
- * leyenda y en lo que compara tipos exactos (tiposCoincidencia, el grado
- * por tipo de PenalizacionGrado y las pruebas repetidas del mismo tipo).
+ * Afecta a qué valores se buscan y a lo que compara tipos: las pruebas
+ * repetidas del mismo tipo (CalculadorEvidencia.idDeGrupo), el grado por
+ * tipo (PenalizacionGrado) y tiposCoincidencia (RepartoParticipantes) usan
+ * el tipo al que equivale. En la leyenda y en el panel el tipo sigue siendo
+ * el suyo.
+ *
+ * También sirve para los nombres del diseño anterior de REFRACTS
+ * (Exposition → Exhibition, coworking → Collaboration, Fund → Founding,
+ * Related → FamilyRelationship): con datos antiguos todo pesa y se transmite
+ * igual.
  */
 export class EquivalenciasTipos {
   #equivalentes;

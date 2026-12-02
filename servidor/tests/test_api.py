@@ -72,7 +72,11 @@ def test_tipos_incluye_los_de_prueba_sin_haberlos_escrito_en_el_codigo(cliente: 
         padres[tipo["id"]] = tipo["padres"]
     assert padres["Apprenticeship"] == ["Professional", "Relationship"]
     assert padres["STUDENT_OF"] == []
-    assert padres["Marriage"] == ["Related", "Relationship"]
+    assert padres["Marriage"] == ["FamilyRelationship", "Relationship"]
+    # Tipos nuevos del diseño del 02/12, sin escribirlos en el código.
+    assert padres["Collaboration"] == ["Professional", "Relationship"]
+    assert padres["Influence"] == ["Relationship"]
+    assert padres["REFERENCE"] == []
     assert "Birth" not in padres
 
 
@@ -81,12 +85,14 @@ def test_jerarquia_con_los_padres_de_las_entidades(cliente: TestClient) -> None:
     assert jerarquia["Painter"] == ["Creator", "Person"]
     assert jerarquia["Creator"] == ["Person"]
     assert jerarquia["Person"] == []
-    assert jerarquia["Paint"] == ["Creation", "Event"]
+    assert jerarquia["Creation"] == ["Event"]
+    assert jerarquia["Painting"] == ["Artistic", "Man-made", "HeritageItem"]
+    assert jerarquia["Sculptor"] == ["Creator", "Person"]
 
 
 def test_nombres_con_etiquetas_y_propiedades_de_nombre(cliente: TestClient) -> None:
     nombres = cliente.get("/api/nombres").json()
-    assert len(nombres) == 255
+    assert len(nombres) == 259
     assert nombres[0] == {"id": "n1", "etiquetas": ["Person", "Creator", "Painter"],
                           "propiedades": {"name": "Elena", "lastName": "Ferrando Peris"}}
     for entrada in nombres:
@@ -209,19 +215,19 @@ def test_escenario_de_ana_ferrer(cliente: TestClient) -> None:
         lista.sort()
         return lista
 
-    assert tipos("ana_ferrer", "luis_peris") == [["Exposition", 4]] * 5 + [["Friendship", 2]]
-    assert tipos("ana_ferrer", "marta_soler") == [["Exposition", 3], ["Exposition", 6], ["Exposition", 40]]
-    assert tipos("ana_ferrer", "pedro_navarro") == [["Exposition", 12]]
+    assert tipos("ana_ferrer", "luis_peris") == [["Exhibition", 4]] * 5 + [["Friendship", 2]]
+    assert tipos("ana_ferrer", "marta_soler") == [["Exhibition", 3], ["Exhibition", 6], ["Exhibition", 40]]
+    assert tipos("ana_ferrer", "pedro_navarro") == [["Exhibition", 12]]
     assert tipos("ana_ferrer", "joaquin_mestre") == [["Mentorship", 2]]
     assert tipos("ana_ferrer", "taller_valencia") == [["Employement", 2]]
-    assert tipos("ana_ferrer", "obra_huerta") == [["Paint", 2]]
+    assert tipos("ana_ferrer", "obra_huerta") == [["Creation", 2]]
     assert tipos("luis_peris", "marta_soler") == [["Friendship", 2]]
     assert tipos("luis_peris", "pedro_navarro") == [["Marriage", 2]]
-    assert tipos("luis_peris", "obra_retrato") == [["Paint", 2]]
-    assert tipos("joaquin_mestre", "obra_paseo") == [["Paint", 2]]
-    assert tipos("joaquin_mestre", "obra_tardia") == [["Paint", 2]]
+    assert tipos("luis_peris", "obra_retrato") == [["Creation", 2]]
+    assert tipos("joaquin_mestre", "obra_paseo") == [["Creation", 2]]
+    assert tipos("joaquin_mestre", "obra_tardia") == [["Creation", 2]]
     assert tipos("taller_valencia", "juan_ribes") == [["Employement", 2]]
-    assert tipos("obra_huerta", "museo_ciudad") == [["Exposition", 2]]
+    assert tipos("obra_huerta", "museo_ciudad") == [["Exhibition", 2]]
     etiquetas = {}
     for entidad in datos["entidades"]:
         etiquetas[entidad["id"]] = entidad["etiquetas"]
@@ -239,26 +245,26 @@ def test_roles_y_periodos_llegan_en_bruto(cliente: TestClient) -> None:
             mentorias.append(relacion)
     assert len(mentorias) == 1
     assert mentorias[0]["roles"] == {"ana_ferrer": "aprendiz", "joaquin_mestre": "maestro"}
-    assert mentorias[0]["periodo"]["from"] == "1900"
-    assert mentorias[0]["periodo"]["to"] == "1910"
+    assert mentorias[0]["periodo"]["startDate"] == "1900"
+    assert mentorias[0]["periodo"]["endDate"] == "1910"
     anios = {}
     for relacion in datos["relaciones"]:
         extremos = [relacion["origen"], relacion["destino"]]
-        if relacion["tipo"] == "Paint" and "joaquin_mestre" in extremos:
+        if relacion["tipo"] == "Creation" and "joaquin_mestre" in extremos:
             extremos.remove("joaquin_mestre")
-            anios[extremos[0]] = relacion["periodo"]["from"]
+            anios[extremos[0]] = relacion["periodo"]["startDate"]
     assert anios == {"obra_paseo": "1905", "obra_tardia": "1945"}
 
 
 def test_participantes_por_clase_y_vias_en_el_escenario_de_ana(cliente: TestClient) -> None:
     datos = pedir_relaciones(cliente, ["ana_ferrer", "obra_huerta"])
     taller = entre(datos, "ana_ferrer", "taller_valencia")[0]
-    assert taller["via"] == {"ana_ferrer": "HAS_ROLE_IN", "taller_valencia": "OCURRED_AT"}
+    assert taller["via"] == {"ana_ferrer": "HAS_ROLE_IN", "taller_valencia": "HOSTED_BY"}
     assert taller["participantesPorClase"] == {"PERSONA": 1, "ORGANIZACION": 1}
     museo = entre(datos, "obra_huerta", "museo_ciudad")[0]
-    assert museo["via"] == {"obra_huerta": "IS_EXPOSED", "museo_ciudad": "OCURRED_AT"}
+    assert museo["via"] == {"obra_huerta": "EXHIBITED", "museo_ciudad": "HOSTED_BY"}
     autoria = entre(datos, "ana_ferrer", "obra_huerta")[0]
-    assert autoria["via"] == {"ana_ferrer": "PARTICIPATES_IN", "obra_huerta": "PRODUCED"}
+    assert autoria["via"] == {"ana_ferrer": "PARTICIPATES_IN", "obra_huerta": "CREATED"}
     for relacion in entre(datos, "ana_ferrer", "luis_peris"):
         assert relacion["participantesPorClase"] == {"PERSONA": relacion["participantes"]}
 
@@ -267,13 +273,40 @@ def test_detalle_con_eventos_imagenes_y_fuentes(cliente: TestClient) -> None:
     respuesta = cliente.get("/api/detalle/n1")
     assert respuesta.status_code == 200
     detalle = respuesta.json()
-    assert set(detalle.keys()) == {"id", "etiquetas", "propiedades", "eventos", "imagenes", "fuentes", "ubicacion"}
+    assert set(detalle.keys()) == {"id", "etiquetas", "propiedades", "eventos", "imagenes", "fuentes", "ubicacion",
+                                   "materiales", "tecnicas"}
     tipos = []
     for evento in detalle["eventos"]:
         tipos.append(evento["tipo"])
     assert "Birth" in tipos
     assert len(detalle["imagenes"]) == 2
     assert len(detalle["fuentes"]) == 3
+
+
+def test_detalle_de_una_obra_con_su_tipo_materiales_y_tecnicas(cliente: TestClient) -> None:
+    # Diseño del 02/12: el tipo de obra va en sus etiquetas (taxonomía de
+    # HeritageItem) y los materiales y técnicas, en nodos auxiliares.
+    detalle = cliente.get("/api/detalle/n146").json()
+    assert detalle["etiquetas"] == ["HeritageItem", "Man-made", "Artistic", "Drawing"]
+    assert len(detalle["materiales"]) == 1
+    assert detalle["materiales"][0]["name_es"] == "Óleo sobre lienzo"
+    assert len(detalle["tecnicas"]) == 1
+    assert detalle["tecnicas"][0]["name_es"] == "Pintura al óleo"
+    # Una pieza natural, con CONSIST_OF_MATERIAL.
+    geoda = cliente.get("/api/detalle/n1567").json()
+    assert geoda["materiales"][0]["name_es"] == "Madera"
+    assert geoda["tecnicas"] == []
+
+
+def test_detalle_con_las_fuentes_y_su_fiabilidad(cliente: TestClient) -> None:
+    fuentes = cliente.get("/api/detalle/n1").json()["fuentes"]
+    libros = []
+    for fuente in fuentes:
+        if fuente["tipo"] == "Book":
+            libros.append(fuente)
+    assert len(libros) == 1
+    assert "publisher" in libros[0]["propiedades"]
+    assert "published" in libros[0]["propiedades"]
 
 
 def test_detalle_de_una_entidad_inexistente_da_404(cliente: TestClient) -> None:
@@ -286,7 +319,7 @@ def test_entidad_inexistente_da_404(cliente: TestClient) -> None:
     respuesta = cliente.post("/api/relaciones", json={"ids": ["n1", "P99"]})
     assert respuesta.status_code == 404
     assert respuesta.json() == {"detail": "No existe la entidad P99"}
-    # Un nodo que existe pero no es una entidad (una relación coworking) tampoco.
+    # Un nodo que existe pero no es una entidad (una relación Collaboration) tampoco.
     assert cliente.post("/api/relaciones", json={"ids": ["n300"]}).status_code == 404
 
 
@@ -312,10 +345,10 @@ def test_las_rutas_antiguas_ya_no_existen(cliente: TestClient) -> None:
     assert cliente.get("/api/vecindario/n1").status_code == 404
 
 
-def test_los_datos_de_ejemplo_tienen_255_entidades() -> None:
+def test_los_datos_de_ejemplo_tienen_259_entidades() -> None:
     entidades = 0
     for nodo in cargar_datos_ejemplo()["nodos"]:
         for etiqueta in ["Person", "Organization", "HeritageItem"]:
             if etiqueta in nodo["etiquetas"]:
                 entidades = entidades + 1
-    assert entidades == 255
+    assert entidades == 259

@@ -81,7 +81,7 @@ export class ClienteServicio {
    * @param {number} numero - cuántas.
    * @param {number} semilla - con la misma, siempre las mismas.
    * @returns {Promise<Object>} { ids, creadores, entidades, intermediariosIgnorados: { tipo: cuántos },
-   *   eventosJuntados: { tipo: cuántos } }
+   *   eventosJuntados: { tipo: cuántos }, diseno: { relacionesSinTipo, recortadas, nombresAntiguos } }
    */
   async obtenerMuestra(numero, semilla) {
     return await this.#pedir("/muestra?n=" + encodeURIComponent(numero) + "&semilla=" + encodeURIComponent(semilla));
@@ -149,7 +149,7 @@ export class ClienteServicio {
    * usa la red) para poder probarlo sin servidor. Los nombres de los lugares
    * y de los participantes se eligen en el idioma del contexto.
    *
-   * @param {Object} json - { id, eventos, imagenes, fuentes, ubicacion }
+   * @param {Object} json - { id, eventos, imagenes, fuentes, ubicacion, materiales, tecnicas }
    * @param {Object} contexto - { idioma, etiquetasEntidad }
    */
   static convertirDetalle(json, contexto) {
@@ -189,19 +189,50 @@ export class ClienteServicio {
       if (typeof actualizada !== "string" || actualizada === "") {
         actualizada = datos.propiedades.lastUpdated;
       }
+      // publisher y published son los nombres del diseño del 02/12; Editorial
+      // y Published, los del anterior.
       fuentes.push(new FuenteExterna({
         nombre: datos.propiedades.name,
         tipo: datos.tipo,
         url: datos.propiedades.url,
         actualizada: actualizada,
-        idExterno: datos.externalId
+        idExterno: datos.externalId,
+        editorial: ClienteServicio.#primera(datos.propiedades, ["publisher", "Editorial"]),
+        publicada: ClienteServicio.#primera(datos.propiedades, ["published", "Published"]),
+        fiabilidad: datos.propiedades.reliability
       }));
     }
     const ubicacion = [];
     for (let i = 0; i < json.ubicacion.length; i++) {
       ubicacion.push(Entidad.nombreEnIdioma(json.ubicacion[i], idioma));
     }
-    return new DetalleEntidad(json.id, eventos, imagenes, fuentes, ubicacion);
+    return new DetalleEntidad(json.id, eventos, imagenes, fuentes, ubicacion,
+      ClienteServicio.#nombres(json.materiales, idioma), ClienteServicio.#nombres(json.tecnicas, idioma));
+  }
+
+  /** El valor de la primera de esas propiedades que tenga uno, o undefined. */
+  static #primera(propiedades, claves) {
+    for (let i = 0; i < claves.length; i++) {
+      const valor = propiedades[claves[i]];
+      if (valor !== undefined && valor !== null && valor !== "") {
+        return valor;
+      }
+    }
+    return undefined;
+  }
+
+  /** Los nombres, en el idioma, de una lista de nodos auxiliares ([] si no hay). */
+  static #nombres(lista, idioma) {
+    const nombres = [];
+    if (Array.isArray(lista)) {
+      for (let i = 0; i < lista.length; i++) {
+        const nombre = Entidad.nombreEnIdioma(lista[i], idioma);
+        if (nombre !== "") {
+          nombres.push(nombre);
+        }
+      }
+    }
+    return nombres;
   }
 
   /**

@@ -21,7 +21,7 @@ def relacion(id_relacion: str, tipo: str, desde: str, hasta: str, propiedades: d
 
 
 def grafo(nodos: list[dict[str, Any]], relaciones: list[dict[str, Any]]) -> dict[str, Any]:
-    return {"jerarquia": {"Mentorship": "Relationship", "Friendship": "Relationship", "Exposition": "Event",
+    return {"jerarquia": {"Mentorship": "Relationship", "Friendship": "Relationship", "Exhibition": "Event",
                           "Creator": "Person"},
             "nodos": nodos, "relaciones": relaciones}
 
@@ -114,6 +114,35 @@ def cargar_configuracion_en_bruto() -> dict[str, Any]:
         return json.load(archivo)
 
 
+def test_reliability_de_las_fuentes_del_intermediario_la_mayor() -> None:
+    # Diseño del 02/12: la credibilidad es ExternalSource.reliability. Con dos
+    # fuentes, la mayor; las fuentes de las ENTIDADES no cuentan.
+    datos = grafo(PERSONAS + [nodo("m", ["Relationship", "Friendship"], {}),
+                              nodo("libro", ["ExternalSource", "Book"], {"name": "Libro", "reliability": 0.6}),
+                              nodo("web", ["ExternalSource", "Web"], {"name": "Web", "reliability": 0.3}),
+                              nodo("catalogo", ["ExternalSource", "Book"], {"name": "Catálogo", "reliability": 0.95})], [
+        relacion("r1", "HAS_ROLE_IN", "ana", "m", {}), relacion("r2", "HAS_ROLE_IN", "bea", "m", {}),
+        relacion("r3", "HAS_EXTERNAL_SOURCE", "m", "libro", {}),
+        relacion("r4", "HAS_EXTERNAL_SOURCE", "m", "web", {}),
+        relacion("r5", "HAS_EXTERNAL_SOURCE", "ana", "catalogo", {})])
+    derivada = entre(relaciones_de(datos, "ana"), "ana", "bea")
+    assert derivada["credibilidad"] == 0.6
+    assert derivada["credibilidadOrigen"] == "fuente"
+    assert derivada["credibilidadPropiedad"] == "reliability"
+
+
+def test_sin_fuente_o_sin_reliability_no_hay_credibilidad() -> None:
+    # El navegador usará entonces credibilidadPorDefecto (1).
+    datos = grafo(PERSONAS + [nodo("m", ["Relationship", "Friendship"], {}),
+                              nodo("web", ["ExternalSource", "Web"], {"name": "Web"}),
+                              nodo("sin", ["Relationship", "Mentorship"], {})], [
+        relacion("r1", "HAS_ROLE_IN", "ana", "m", {}), relacion("r2", "HAS_ROLE_IN", "bea", "m", {}),
+        relacion("r3", "HAS_EXTERNAL_SOURCE", "m", "web", {}),
+        relacion("r4", "HAS_ROLE_IN", "ana", "sin", {}), relacion("r5", "HAS_ROLE_IN", "bea", "sin", {})])
+    for derivada in relaciones_de(datos, "ana"):
+        assert derivada["credibilidad"] is None
+
+
 def test_un_valor_que_no_se_entiende_llega_como_no_valido() -> None:
     datos = grafo(PERSONAS + [nodo("m", ["Relationship", "Friendship"], {"credibility": "quizá"})], [
         relacion("r1", "HAS_ROLE_IN", "ana", "m", {}), relacion("r2", "HAS_ROLE_IN", "bea", "m", {})])
@@ -132,13 +161,15 @@ def test_relacion_directa_con_credibilidad() -> None:
 
 def test_al_juntar_un_evento_repetido_se_queda_la_mayor() -> None:
     nodos = PERSONAS + [nodo("galeria", ["Organization"], {"name_es": "Galería"}),
-                        nodo("e1", ["Event", "Exposition"], {"credibility": 0.4}),
-                        nodo("e2", ["Event", "Exposition"], {"credibility": 0.8})]
+                        nodo("e1", ["Event", "Exhibition"], {"credibility": 0.4}),
+                        nodo("e2", ["Event", "Exhibition"], {"credibility": 0.8}),
+                        nodo("dia", ["Period"], {"startDate": "1920-05-14"})]
     relaciones = []
     for evento in ["e1", "e2"]:
         relaciones.append(relacion(evento + "a", "PARTICIPATES_IN", "ana", evento, {"credibility": 0.5}))
         relaciones.append(relacion(evento + "b", "PARTICIPATES_IN", "bea", evento, {}))
-        relaciones.append(relacion(evento + "g", "OCURRED_AT", evento, "galeria", {"date": "1920-05-14"}))
+        relaciones.append(relacion(evento + "g", "HOSTED_BY", evento, "galeria", {}))
+        relaciones.append(relacion(evento + "p", "OCURRED_DURING", evento, "dia", {}))
     relaciones[0]["propiedades"]["credibility"] = 0.9
     derivada = entre(relaciones_de(grafo(nodos, relaciones), "ana"), "ana", "bea")
     assert derivada["idsIntermediarios"] == ["e1", "e2"]
@@ -160,8 +191,8 @@ def test_por_encima_del_limite_solo_se_quitan_las_coincidencias() -> None:
     # maxParticipantesEvidencia (200). Se quitan las parejas de coincidencia
     # (persona–persona, persona–obra) y quedan las que incluyen el lugar.
     nodos = [nodo("galeria", ["Organization"], {"name_es": "Galería"}), nodo("obra", ["HeritageItem"], {"name_es": "Obra"}),
-             nodo("gran", ["Event", "Exposition"], {})]
-    relaciones = [relacion("g", "OCURRED_AT", "gran", "galeria", {}), relacion("o", "IS_EXPOSED", "gran", "obra", {})]
+             nodo("gran", ["Event", "Exhibition"], {})]
+    relaciones = [relacion("g", "HOSTED_BY", "gran", "galeria", {}), relacion("o", "EXHIBITED", "gran", "obra", {})]
     for indice in range(201):
         nodos.append(nodo("p" + str(indice), ["Person"], {"name": "P" + str(indice)}))
         relaciones.append(relacion("r" + str(indice), "PARTICIPATES_IN", "p" + str(indice), "gran", {}))
@@ -173,7 +204,7 @@ def test_por_encima_del_limite_solo_se_quitan_las_coincidencias() -> None:
     assert de_una_persona[0]["participantes"] == 203
     de_la_obra = relaciones_de(datos, "obra")
     assert len(de_la_obra) == 1
-    assert de_la_obra[0]["via"]["galeria"] == "OCURRED_AT"
+    assert de_la_obra[0]["via"]["galeria"] == "HOSTED_BY"
     assert len(relaciones_de(datos, "galeria")) == 202
 
 
@@ -192,8 +223,10 @@ def test_credibilidad_simulada_con_la_misma_semilla_da_el_mismo_grafo() -> None:
             falsos = falsos + 1
         if "ExternalSource" in elemento["etiquetas"]:
             en_fuentes = en_fuentes + 1
-        if "credibility" in elemento["propiedades"]:
+        if "ExternalSource" in elemento["etiquetas"] and "reliability" in elemento["propiedades"]:
             con_credibilidad = con_credibilidad + 1
+        # Como en el diseño del 02/12, la credibilidad está SOLO en las fuentes.
+        assert "credibility" not in elemento["propiedades"]
     assert falsos > 0
     assert en_fuentes > 0
     assert con_credibilidad > 0

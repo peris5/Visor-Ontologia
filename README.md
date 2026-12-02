@@ -153,11 +153,11 @@ En REFRACTS los datos vienen de fuentes muy distintas: un catálogo razonado no 
 
 **Dónde busca la credibilidad el servidor** (`credibilidad` en `servidor/configuracion.json`, solo lectura):
 
-1. la primera propiedad de `propiedades` (`credibility`, `credibilidad`, `confidence`, `reliability`) que tenga el intermediario o la relación directa;
+1. la primera propiedad de `propiedades` (`reliability`, `credibility`, `credibilidad`, `confidence`) que tenga el intermediario o la relación directa;
 2. si no tiene y `deFuentes` es `true`, en sus `ExternalSource` (en la relación `HAS_EXTERNAL_SOURCE` o en el nodo de la fuente); con varias, **la mayor** (dos fuentes pueden copiarse una de otra);
 3. en cada participación, aparte.
 
-`NormalizadorCredibilidad` (en el servidor y en el navegador) entiende números de 0 a 1, de 0 a 100 (`escala: "auto"`) y los textos de `valoresTexto` (`alta` 0,9; `media` 0,6; `baja` 0,3), sin mayúsculas ni tildes. Lo demás **no es válido**, cuenta como sin credibilidad y el laboratorio lo enseña. **No se sabe aún cómo vendrá en REFRACTS.**
+`NormalizadorCredibilidad` (en el servidor y en el navegador) entiende números de 0 a 1, de 0 a 100 (`escala: "auto"`) y los textos de `valoresTexto` (`alta` 0,9; `media` 0,6; `baja` 0,3), sin mayúsculas ni tildes. Lo demás **no es válido**, cuenta como sin credibilidad y el laboratorio lo enseña. **En el diseño de REFRACTS del 02/12/2026 solo está en la fuente** (`reliability` de `ExternalSource`), así que en la práctica sale siempre del paso 2; las fuentes de las entidades no cuentan. El laboratorio («Tipos y datos») enseña de dónde sale y qué propiedad ha leído.
 
 Con todas las credibilidades a 1 (o sin ninguna), el resultado es **idéntico a la v4** (P19).
 
@@ -312,7 +312,7 @@ Con umbral 0,3 entran los seis primeros (en la v3, también Marta). Si la mentor
 
 ### Diferencias con el prototipo
 
-- **Herencia en `paresTemporales`**, como en la tabla T. Así `Mentorship>Paint` usa `Mentorship>Creation`, y «Tardía», que en los datos es `Paint`, se penaliza.
+- **Herencia en `paresTemporales`**, como en la tabla T: un subtipo usa la clave de su padre (en el diseño anterior, `Mentorship>Paint` usaba `Mentorship>Creation`; desde el 02/12 la creación es siempre `Creation`).
 - **Empates**: si dos tipos de una pareja tienen la misma fuerza, o dos pruebas el mismo r·κ, se elige por id. El tipo principal de una pareja se elige por F° (sin credibilidad), como en el prototipo v5. En el prototipo depende del orden de llegada, que en la aplicación depende de por dónde se haya navegado.
 - **Umbral**: en la aplicación entra lo que es **mayor** que el umbral; en el prototipo v4, lo mayor **o igual**. El máximo de 150 incluye a la central; en el prototipo, no.
 - Los textos usan el rol normalizado: «(su maestro)» también para una maestra.
@@ -412,14 +412,14 @@ Los informes completos están en `docs/informe_laboratorio_v5_sin_credibilidad.m
 
 ```json
 {
-  "jerarquia": { "Painter": "Creator", "Creator": "Person", "Marriage": "Related", "Related": "Relationship", "...": "..." },
+  "jerarquia": { "Painter": "Creator", "Creator": "Person", "Marriage": "FamilyRelationship", "FamilyRelationship": "Relationship", "...": "..." },
   "nodos":      [ { "id": "n1", "etiquetas": ["Person", "Creator", "Painter"], "propiedades": { "name": "Elena", "lastName": "Ferrando Peris" } } ],
   "relaciones": [ { "id": "r1", "tipo": "HAS_ROLE_IN", "desde": "n1", "hasta": "n227", "propiedades": { "role": "maestra" } } ]
 }
 ```
 
-- Las entidades **no** se relacionan directamente: lo hacen a través de nodos intermediarios (`Relationship`, `Event` y sus subtipos), con sus periodos (`Period`), lugares (`Ubication`), imágenes (`Image`) y fuentes (`ExternalSource`).
-- Etiquetas, tipos de relación y propiedades son **exactamente** los del diseño, erratas incluidas (`Ubication`, `Employement`, `OCURRED_AT`, `coworking`).
+- Las entidades **no** se relacionan directamente: lo hacen a través de nodos intermediarios (`Relationship`, `Event` y sus subtipos), con sus periodos (`Period`, con `startDate` y `endDate`), lugares (`Location`), imágenes (`Image`) y fuentes (`ExternalSource`, con `reliability`). Las obras tienen además materiales (`Material`) y técnicas (`Technique`), que se ven en el detalle.
+- Etiquetas, tipos de relación y propiedades son **exactamente** los del diseño, erratas incluidas (`BussinnesMan`, `BussinessTransaction`, `CRITITIZED`, `Employement`, `OCURRED_DURING`, `rol`). Es el diseño del 02/12/2026; los cambios respecto al anterior están en `docs/cambios_bd_refracts_2026-12-02.md`.
 - **Ninguna relación tiene `relevance`**, igual que la BD real.
 - Dos elementos de prueba que **no están en el diseño** (marcados con `"_comentario"`): el subtipo `Apprenticeship` y la relación directa `STUDENT_OF`.
 - **Escenario fijo de Ana Ferrer** (ids fijos, nombres inventados, al final del archivo): el ejemplo del prototipo, con Luis Peris, Marta Soler, Pedro Navarro, Joaquín Mestre, Juan Ribes, el Taller Valencia, el Museo de la Ciudad y las obras «Huerta», «Retrato» y «Paseo».
@@ -442,14 +442,14 @@ Con el origen `simuladaGrande`, `servidor/simulacion/generador_bd_grande.py` gen
 La clasificación está en `servidor/configuracion.json`, no en el código (`ClasificadorEtiquetas`):
 
 - **Entidades** (`etiquetasEntidad`): `Person` → persona, `Organization` → organización, `HeritageItem` → obra.
-- **Auxiliares** (`etiquetasAuxiliares`, con su papel en `papelesAuxiliares`): `Period`, `Ubication`, `Image`, `ExternalSource`.
+- **Auxiliares** (`etiquetasAuxiliares`, con su papel en `papelesAuxiliares`): `Period`, `Location`, `Material`, `Technique`, `Image`, `ExternalSource`.
 - **Intermediarios**: todo lo demás, también cualquier etiqueta nueva.
 
 `ProyectorRelaciones` deriva las relaciones entre entidades con una **regla genérica**:
 
 1. **Por intermediario:** una relación por cada **pareja** de entidades unidas al mismo intermediario. Su tipo es la etiqueta más específica.
 2. **Directa:** una relación entre dos entidades se toma tal cual (por ejemplo `STUDENT_OF`), con el sentido de la flecha en `origen` y `destino`.
-3. **Límites:** `tiposSinRelacion` (`Birth`, `Death`, `Live`) no crean relaciones.
+3. **Límites:** `tiposSinRelacion` (`Birth`, `Death`) no crean relaciones.
    - Con más de `maxParticipantesIntermediario` (10) entidades, las relaciones llegan con **`dibujable: false`**: no se dibujan, pero cuentan como evidencia.
    - Con más de `maxParticipantesEvidencia` (200), en un evento de `tiposCoincidencia` solo se envían las parejas **con el lugar** (lo declarado); las coincidencias, no. En cualquier otro intermediario se envían todas. Antes se ignoraba entero y se perdía también que la obra se expuso en ese museo.
    - Solo se devuelven las parejas de las entidades pedidas, nunca todas las de un evento.

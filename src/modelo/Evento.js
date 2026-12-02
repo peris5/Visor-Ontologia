@@ -44,7 +44,7 @@ export class Evento {
   }
 
   /**
-   * @returns {string} etiqueta más específica ("Birth", "Paint"...).
+   * @returns {string} etiqueta más específica ("Birth", "Exhibition"...).
    */
   getTipo() {
     return this.#tipo;

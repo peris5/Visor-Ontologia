@@ -252,8 +252,8 @@ prueba("Leyenda: el foco del teclado sigue en el tipo tras actualizar", function
 
 prueba("Leyenda: las relaciones se agrupan por familia, con un subtítulo cada una", function () {
   const l = crearLeyendaMontada();
-  const matrimonio = new TipoRelacion("Marriage", "Matrimonio", "#ff0000", ["Related", "Relationship"], "Parentesco");
-  const filiacion = new TipoRelacion("Filiation", "Filiación", "#00ff00", ["Related", "Relationship"], "Parentesco");
+  const matrimonio = new TipoRelacion("Marriage", "Matrimonio", "#ff0000", ["FamilyRelationship", "Relationship"], "Parentesco");
+  const filiacion = new TipoRelacion("Filiation", "Filiación", "#00ff00", ["FamilyRelationship", "Relationship"], "Parentesco");
   const mentoria = new TipoRelacion("Mentorship", "Mentoría", "#0000ff", ["Relationship"], "Mentoría");
   const pintura = new TipoRelacion("Paint", "Pintura", "#ffff00", ["Creation", "Event"], "Creación");
   l.leyenda.actualizar({

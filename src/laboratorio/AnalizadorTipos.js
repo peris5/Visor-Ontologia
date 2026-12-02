@@ -189,8 +189,12 @@ export class AnalizadorTipos {
     if (relacion.getCredibilidad() === null && !enParticipacion) {
       datos.sin = datos.sin + 1;
     }
-    if (relacion.getCredibilidadPropiedad() !== null) {
-      Estadistica.contar(datos.propiedades, relacion.getCredibilidadPropiedad());
+    if (relacion.getCredibilidadPropiedad() !== null && relacion.getCredibilidad() !== null) {
+      let donde = "en el dato";
+      if (relacion.getCredibilidadOrigen() === "fuente") {
+        donde = "en sus fuentes";
+      }
+      Estadistica.contar(datos.propiedades, "«" + relacion.getCredibilidadPropiedad() + "» " + donde);
     }
     if (relacion.getCredibilidadNoValida() !== null) {
       Estadistica.contar(datos.noValidas, relacion.getCredibilidadNoValida());
@@ -299,7 +303,8 @@ export class AnalizadorTipos {
   /**
    * @param {Object} muestra - de /api/muestra: { intermediariosIgnorados: tipo → los
    *   que el servidor ignora por pasar de maxParticipantesEvidencia, eventosJuntados:
-   *   tipo → los que tienen varios registros en toda la base de datos }.
+   *   tipo → los que tienen varios registros en toda la base de datos, diseno:
+   *   { relacionesSinTipo, recortadas: nombre → veces, nombresAntiguos: nombre → veces } }.
    * @returns {Object[]} tablas para enseñar: [{ titulo, nota, columnas, filas: [{ celdas, aviso }] }]
    */
   resumen(muestra) {
@@ -313,6 +318,7 @@ export class AnalizadorTipos {
       this.#tablaIntermediarios(AnalizadorTipos.#objeto(muestra.intermediariosIgnorados)),
       this.#tablaEventos(AnalizadorTipos.#objeto(muestra.eventosJuntados)),
       this.#tablaEtiquetas(),
+      this.#tablaDiseno(AnalizadorTipos.#objeto(muestra.diseno)),
       this.#tablaCredibilidadOrigen(),
       this.#tablaCredibilidadPropiedades(),
       this.#tablaCredibilidadPorTipo()
@@ -327,21 +333,51 @@ export class AnalizadorTipos {
       { orden: 2, celdas: ["En alguna participación", String(datos.enParticipacion)], aviso: false },
       { orden: 1, celdas: ["Sin ninguna (se usa credibilidadPorDefecto)", String(datos.sin)], aviso: datos.sin > 0 }
     ];
+    const conValor = datos.enDato + datos.enFuente;
+    let deFuentes = "ninguna relación tiene credibilidad en el intermediario ni en sus fuentes";
+    if (conValor > 0) {
+      deFuentes = "de las " + conValor + " que la tienen en el intermediario o en sus fuentes, " +
+        Estadistica.textoPorcentaje(Estadistica.porcentaje(datos.enFuente, conValor)) + " la sacan de las fuentes";
+    }
     return AnalizadorTipos.#tabla("Credibilidad: de dónde sale",
-      "De " + datos.relaciones + " relaciones. Una puede tenerla a la vez en el intermediario y en las participaciones: " +
-      "entonces se multiplican (E8).", ["Dónde", "Relaciones"], filas);
+      "De " + datos.relaciones + " relaciones; " + deFuentes + ". En el diseño de REFRACTS del 02/12 toda la credibilidad " +
+      "está en las fuentes (ExternalSource.reliability), así que las demás filas deberían quedarse en 0 (las de datos " +
+      "anteriores sí pueden tenerla en el dato). Una relación puede tenerla a la vez en el intermediario y en las " +
+      "participaciones: entonces se multiplican (E8).", ["Dónde", "Relaciones"], filas);
+  }
+
+  /** Lo que el servidor ha encontrado al cargar la base de datos que no es como el diseño del 02/12. */
+  #tablaDiseno(diseno) {
+    const filas = [];
+    const sinTipo = AnalizadorTipos.#numero(diseno.relacionesSinTipo);
+    filas.push({ orden: Number.MAX_SAFE_INTEGER, celdas: ["Relaciones sin tipo (se ignoran)", "", String(sinTipo)],
+      aviso: sinTipo > 0 });
+    const recortadas = AnalizadorTipos.#objeto(diseno.recortadas);
+    for (const nombre of Object.keys(recortadas)) {
+      filas.push({ orden: recortadas[nombre], celdas: ["Con espacios al principio o al final (recortados)", nombre,
+        String(recortadas[nombre])], aviso: false });
+    }
+    const antiguos = AnalizadorTipos.#objeto(diseno.nombresAntiguos);
+    for (const nombre of Object.keys(antiguos)) {
+      filas.push({ orden: antiguos[nombre], celdas: ["Nombre de un diseño anterior", nombre, String(antiguos[nombre])],
+        aviso: true });
+    }
+    return AnalizadorTipos.#tabla("Diseño de la BD", "En toda la base de datos, al cargarla. Los nombres antiguos " +
+      "(nombresAntiguos de servidor/configuracion.json) solo funcionan si tienen equivalente en tiposEquivalentes " +
+      "(public/relevancia.json); si no, reciben pesoPorDefecto.", ["Qué", "Nombre", "Veces"], filas);
   }
 
   #tablaCredibilidadPropiedades() {
     const filas = [];
     for (const [propiedad, veces] of this.#credibilidad.propiedades) {
-      filas.push({ orden: veces, celdas: ["propiedad «" + propiedad + "»", String(veces)], aviso: false });
+      filas.push({ orden: veces, celdas: [propiedad, String(veces)], aviso: false });
     }
     for (const [valor, veces] of this.#credibilidad.noValidas) {
       filas.push({ orden: veces, celdas: ["valor no válido «" + valor + "»", String(veces)], aviso: true });
     }
     return AnalizadorTipos.#tabla("Credibilidad: propiedades encontradas y valores no válidos",
-      "Las propiedades de credibilidad.propiedades (servidor/configuracion.json) que se han leído. Los valores resaltados " +
+      "Las propiedades de credibilidad.propiedades (servidor/configuracion.json) que se han leído y dónde (con el diseño " +
+      "del 02/12, «reliability» en sus fuentes). Los valores resaltados " +
       "no se entienden (ni número ni texto de valoresTexto): cuentan como sin credibilidad.", ["Qué", "Veces"], filas);
   }
 

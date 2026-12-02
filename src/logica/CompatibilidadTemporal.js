@@ -8,8 +8,8 @@ import { EquivalenciasTipos } from './EquivalenciasTipos.js';
  * Se calcula para CADA TIPO del primer tramo (la central y P pueden estar
  * unidas por varios), y solo si el par está en paresTemporales
  * (public/relevancia.json), «tipo del primer tramo > tipo del segundo», con
- * herencia y equivalencias como la tabla T (Mentorship>Paint usa
- * Mentorship>Creation). Cada par tiene un modo:
+ * herencia y equivalencias como la tabla T (Mentorship>Apprenticeship usa
+ * Mentorship>Professional). Cada par tiene un modo:
  *  - antesODurante: el segundo tramo empieza antes de que acabe el primero
  *    (más margenAnios);
  *  - solapa: los dos tramos coinciden en el tiempo (con el margen).

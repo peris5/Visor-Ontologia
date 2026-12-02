@@ -2,9 +2,11 @@ import { RepositorioVecindario } from '../datos/RepositorioVecindario.js';
 import { FabricaRelevancia } from '../logica/FabricaRelevancia.js';
 
 /**
- * Los escenarios de docs/prototipo_relevancia_v5.mjs, con la forma de las
- * respuestas del servidor: el de Ana y los de las propiedades P0–P23. Los
- * usan el laboratorio (PropiedadesRelevancia) y las pruebas de pruebas.html.
+ * Los escenarios de docs/prototipo_relevancia_v5_1.mjs (la v5 con los nombres
+ * del diseño de REFRACTS del 02/12/2026: Exhibition, Collaboration,
+ * FamilyRelationship, HOSTED_BY...), con la forma de las respuestas del
+ * servidor: el de Ana y los de las propiedades P0–P23. Los usan el
+ * laboratorio (PropiedadesRelevancia) y las pruebas de pruebas.html.
  *
  * Hay dos formas de describir un escenario:
  *  - por PAREJAS, como en el prototipo: { central, entidades: { id: [clase,
@@ -23,7 +25,7 @@ import { FabricaRelevancia } from '../logica/FabricaRelevancia.js';
  * Todos los nombres son inventados.
  */
 export class EscenariosPrueba {
-  static LUGAR = "OCURRED_AT";
+  static LUGAR = "HOSTED_BY";
 
   // Las clases del prototipo → etiquetas de la base de datos.
   static #ETIQUETAS_DE_CLASE = {
@@ -39,29 +41,29 @@ export class EscenariosPrueba {
   // Las etiquetas con sus padres (como /api/jerarquia).
   static JERARQUIA = {
     Painter: ["Creator", "Person"], Creator: ["Person"], Person: [], Organization: [], HeritageItem: [],
-    Paint: ["Creation", "Event"], Creation: ["Event"], Exposition: ["Event"], Event: [],
+    Creation: ["Event"], Exhibition: ["Event"], Event: [],
     Mentorship: ["Relationship"], Apprenticeship: ["Professional", "Relationship"], Professional: ["Relationship"],
-    Relationship: []
+    Collaboration: ["Professional", "Relationship"], FamilyRelationship: ["Relationship"], Relationship: []
   };
 
-  // Los tipos de relación con sus padres (como /api/tipos).
+  // Los tipos de relación con sus padres (como /api/tipos). Exposition es un
+  // nombre del diseño anterior, para probar tiposEquivalentes.
   static TIPOS = [
     { id: "Creation", padres: ["Event"] },
     { id: "Employement", padres: ["Professional", "Relationship"] },
     { id: "Event", padres: [] },
-    { id: "Exposition", padres: ["Event"] },
+    { id: "Exhibition", padres: ["Event"] },
     { id: "Friendship", padres: ["Relationship"] },
-    { id: "Marriage", padres: ["Related", "Relationship"] },
+    { id: "Marriage", padres: ["FamilyRelationship", "Relationship"] },
     { id: "Mentorship", padres: ["Relationship"] },
-    { id: "Paint", padres: ["Creation", "Event"] },
-    { id: "Work", padres: ["Event"] },
-    { id: "coworking", padres: ["Professional", "Relationship"] },
+    { id: "Collaboration", padres: ["Professional", "Relationship"] },
     { id: "STUDENT_OF", padres: [] },
-    { id: "Apprenticeship", padres: ["Professional", "Relationship"] }
+    { id: "Apprenticeship", padres: ["Professional", "Relationship"] },
+    { id: "Exposition", padres: ["Event"] }
   ];
 
   /**
-   * Los parámetros del prototipo (perfil artístico, v5), con f_t = 1 en todo.
+   * Los parámetros del prototipo (perfil artístico, v5.1), con f_t = 1 en todo.
    * Están fijos aquí, y no se leen de public/relevancia.json, para que las
    * pruebas numéricas no cambien al ajustar los valores de la aplicación.
    */
@@ -70,9 +72,10 @@ export class EscenariosPrueba {
       perfil: "artistico",
       estrategiaNodos: "tresCapas",
       pesosRelevancia: {
-        Creation: 1.00, Mentorship: 0.95, coworking: 0.85, Fund: 0.85, Exposition: 0.70, Employement: 0.65,
-        Professional: 0.60, Work: 0.60, Friendship: 0.50, Marriage: 0.50, Related: 0.45, Filiation: 0.45,
-        Wedding: 0.20, Event: 0.30
+        Creation: 1.00, Mentorship: 0.95, Collaboration: 0.85, Founding: 0.85, Influence: 0.80, Exhibition: 0.70,
+        Employement: 0.65, Professional: 0.60, Discovering: 0.60, Friendship: 0.50, Marriage: 0.50,
+        BussinessTransaction: 0.50, Critique: 0.50, FamilyRelationship: 0.45, Filiation: 0.45,
+        Event: 0.30, Wedding: 0.20, Divorce: 0.20
       },
       pesoPorDefecto: 0.40,
       pesosPorRol: { "Mentorship.maestro": 0.95, "Mentorship.aprendiz": 0.60 },
@@ -84,18 +87,18 @@ export class EscenariosPrueba {
       factorTiempoMinimo: 1,
       tauTiempoAnios: 25,
       factorTiempoSinFecha: 1,
-      tiposSinTiempo: ["Creation", "Mentorship", "Related"],
+      tiposSinTiempo: ["Creation", "Mentorship", "FamilyRelationship"],
       tablaTransferencia: {
         "Mentorship:maestro>Creation": 0.8, "Mentorship:aprendiz>Creation": 0.5,
         "Mentorship:maestro>Mentorship": 0.6, "Mentorship:aprendiz>Mentorship": 0.3,
         "Mentorship>Creation": 0.8, "Mentorship>Mentorship": 0.6,
-        "Creation>Exposition": 0.8, "coworking>Creation": 0.6, "Marriage>Creation": 0.5,
-        "Employement>Employement": 0.5, "Exposition>Creation": 0.4, "Friendship>Friendship": 0.4,
-        "Exposition>Exposition": 0.3, "Friendship>Marriage": 0.3, "Friendship>Creation": 0.2
+        "Creation>Exhibition": 0.8, "Collaboration>Creation": 0.6, "Marriage>Creation": 0.5,
+        "Employement>Employement": 0.5, "Exhibition>Creation": 0.4, "Friendship>Friendship": 0.4,
+        "Exhibition>Exhibition": 0.3, "Friendship>Marriage": 0.3, "Friendship>Creation": 0.2
       },
       transferenciaPorDefecto: 0.3,
       factorEntidad: { Creator: 1.0, HeritageItem: 1.0, Organization: 0.8, Person: 0.6 },
-      tiposCoincidencia: ["Exposition", "Work", "Wedding", "Event"],
+      tiposCoincidencia: ["Exhibition", "Wedding", "Event"],
       probabilidadCoincidencia: 0.4,
       lambda: 0.5,
       delta: 0.7,
@@ -174,8 +177,8 @@ export class EscenariosPrueba {
       idioma: "es",
       nombresTipos: {
         Friendship: "Amistad", Mentorship: "Mentoría", Employement: "Empleo", Marriage: "Matrimonio",
-        Creation: "Creación", Paint: "Pintura", Exposition: "Exposición", Event: "Evento", Work: "Trabajo",
-        coworking: "Colaboración", COINCIDENCIAS: "Coincidencias en eventos"
+        Creation: "Creación", Exhibition: "Exposición", Event: "Evento", Collaboration: "Colaboración",
+        COINCIDENCIAS: "Coincidencias en eventos"
       },
       etiquetasEntidad: { Person: "PERSONA", Organization: "ORGANIZACION", HeritageItem: "OBRA_DE_ARTE" },
       tipos: EscenariosPrueba.TIPOS
@@ -187,7 +190,7 @@ export class EscenariosPrueba {
   /**
    * Una relación derivada con el formato de /api/relaciones.
    *
-   * @param {Object} extra - opcional: { roles: { id: rol }, via: { id: tipo }, periodo: { from, to }, fecha,
+   * @param {Object} extra - opcional: { roles: { id: rol }, via: { id: tipo }, periodo: { startDate, endDate }, fecha,
    *   dibujable, participantesPorClase, idsIntermediarios, credibilidad, credibilidadParticipacion,
    *   directa (true: se conserva el sentido origen → destino, como en una relación directa) }
    */
@@ -218,7 +221,7 @@ export class EscenariosPrueba {
       fecha: null, participantes: participantes, participantesPorClase: null, dibujable: seDibuja
     };
     const opcionales = ["roles", "via", "periodo", "fecha", "participantesPorClase", "idsIntermediarios",
-      "credibilidad", "credibilidadParticipacion"];
+      "credibilidad", "credibilidadParticipacion", "credibilidadOrigen", "credibilidadPropiedad"];
     for (let i = 0; i < opcionales.length; i++) {
       if (datos[opcionales[i]] !== undefined) {
         relacion[opcionales[i]] = datos[opcionales[i]];
@@ -300,7 +303,7 @@ export class EscenariosPrueba {
           extra.via = prueba.via;
         }
         if (prueba.periodo !== undefined) {
-          extra.periodo = { from: String(prueba.periodo.desde), to: String(prueba.periodo.hasta) };
+          extra.periodo = { startDate: String(prueba.periodo.desde), endDate: String(prueba.periodo.hasta) };
         }
         if (prueba.credibilidad !== undefined) {
           extra.credibilidad = prueba.credibilidad;
@@ -517,12 +520,12 @@ export class EscenariosPrueba {
       },
       parejas: []
     };
-    const luis = [rel("Friendship")].concat(EscenariosPrueba.#repetir(evento("Exposition", 4), 5));
+    const luis = [rel("Friendship")].concat(EscenariosPrueba.#repetir(evento("Exhibition", 4), 5));
     e.parejas.push({ a: "ana", b: "luis", pruebas: luis });
     e.parejas.push({ a: "ana", b: "marta",
-      pruebas: [evento("Exposition", 3), evento("Exposition", 6), evento("Exposition", 40)] });
+      pruebas: [evento("Exhibition", 3), evento("Exhibition", 6), evento("Exhibition", 40)] });
     e.parejas.push({ a: "ana", b: "taller", pruebas: [rel("Employement")] });
-    e.parejas.push({ a: "ana", b: "pedro", pruebas: [evento("Exposition", 12)] });
+    e.parejas.push({ a: "ana", b: "pedro", pruebas: [evento("Exhibition", 12)] });
     e.parejas.push({ a: "ana", b: "joaquin", pruebas: [rel("Mentorship", { ana: "aprendiz", joaquin: "maestro" },
       { desde: 1900, hasta: 1910 }, null, credibilidadMentoria)] });
     e.parejas.push({ a: "ana", b: "huerta", pruebas: [rel("Creation")] });
@@ -531,7 +534,7 @@ export class EscenariosPrueba {
     e.parejas.push({ a: "luis", b: "retrato", pruebas: [rel("Creation")] });
     e.parejas.push({ a: "taller", b: "juan", pruebas: [rel("Employement")] });
     e.parejas.push({ a: "joaquin", b: "paseo", pruebas: [rel("Creation", null, { desde: 1905, hasta: 1905 })] });
-    e.parejas.push({ a: "huerta", b: "museo", pruebas: [rel("Exposition", null, null, "museo")] });
+    e.parejas.push({ a: "huerta", b: "museo", pruebas: [rel("Exhibition", null, null, "museo")] });
     return e;
   }
 
@@ -591,8 +594,8 @@ export class EscenariosPrueba {
       central: "ana",
       entidades: { ana: ["Creator", "Ana"], x: ["Creator", "Equis"], y: ["Creator", "Ye"] },
       parejas: [
-        { a: "ana", b: "x", pruebas: [rel("Friendship")].concat(EscenariosPrueba.#repetir(evento("Exposition", 4), 10)) },
-        { a: "ana", b: "y", pruebas: [rel("Friendship"), evento("Exposition", 4), rel("coworking"), evento("Work", 2)] }
+        { a: "ana", b: "x", pruebas: [rel("Friendship")].concat(EscenariosPrueba.#repetir(evento("Exhibition", 4), 10)) },
+        { a: "ana", b: "y", pruebas: [rel("Friendship"), evento("Exhibition", 4), rel("Collaboration"), evento("Event", 2)] }
       ]
     };
   }
@@ -654,7 +657,7 @@ export class EscenariosPrueba {
     e.parejas.push({ a: "ana", b: "joaquin", pruebas: [rel("Mentorship", { ana: "aprendiz", joaquin: "maestro" })] });
     for (let i = 0; i < 25; i++) {
       e.entidades["c" + i] = ["Creator", "C" + i];
-      e.parejas.push({ a: "ana", b: "c" + i, pruebas: [evento("Exposition", 6), evento("Exposition", 8)] });
+      e.parejas.push({ a: "ana", b: "c" + i, pruebas: [evento("Exhibition", 6), evento("Exhibition", 8)] });
       for (let j = 0; j < i; j++) {
         e.parejas.push({ a: "c" + j, b: "c" + i, pruebas: [rel("Friendship")] });
       }
@@ -668,7 +671,7 @@ export class EscenariosPrueba {
     for (let i = 0; i < e.parejas.length; i++) {
       if (e.parejas[i].a === "ana" && e.parejas[i].b === "pedro") {
         for (let k = 0; k < tamanos.length; k++) {
-          e.parejas[i].pruebas.push(EscenariosPrueba.evento("Exposition", tamanos[k]));
+          e.parejas[i].pruebas.push(EscenariosPrueba.evento("Exhibition", tamanos[k]));
         }
       }
     }
@@ -685,7 +688,7 @@ export class EscenariosPrueba {
     }
     for (let i = 0; conCoexpositores && i < 400; i++) {
       e.entidades["expositor" + i] = ["Creator", "Expositor " + i];
-      e.parejas.push({ a: "joaquin", b: "expositor" + i, pruebas: [EscenariosPrueba.evento("Exposition", 20)] });
+      e.parejas.push({ a: "joaquin", b: "expositor" + i, pruebas: [EscenariosPrueba.evento("Exhibition", 20)] });
     }
     return e;
   }
@@ -711,8 +714,8 @@ export class EscenariosPrueba {
       e.entidades.coleccion1 = ["Organization", "Colección 1"];
       e.entidades.coleccion2 = ["Organization", "Colección 2"];
       for (let i = 100; i < 150; i++) {
-        e.parejas.push({ a: "propia" + i, b: "coleccion1", pruebas: [EscenariosPrueba.rel("Exposition", null, null, "coleccion1")] });
-        e.parejas.push({ a: "propia" + i, b: "coleccion2", pruebas: [EscenariosPrueba.rel("Exposition", null, null, "coleccion2")] });
+        e.parejas.push({ a: "propia" + i, b: "coleccion1", pruebas: [EscenariosPrueba.rel("Exhibition", null, null, "coleccion1")] });
+        e.parejas.push({ a: "propia" + i, b: "coleccion2", pruebas: [EscenariosPrueba.rel("Exhibition", null, null, "coleccion2")] });
       }
     }
     return e;
@@ -747,11 +750,11 @@ export class EscenariosPrueba {
     if (conObrasYLugar) {
       const obras = ["huerta", "marina", "faro"];
       for (let i = 0; i < obras.length; i++) {
-        participantes.push({ id: obras[i], via: "IS_EXPOSED" });
+        participantes.push({ id: obras[i], via: "EXHIBITED" });
       }
       participantes.push(EscenariosPrueba.#GALERIA());
     }
-    return [{ id: "i4", tipo: "Exposition", fecha: "1920", participantes: participantes }];
+    return [{ id: "i4", tipo: "Exhibition", fecha: "1920", participantes: participantes }];
   }
 
   /** La mentoría de Joaquín y Ana, con o sin el taller donde ocurrió (P14). */
@@ -774,11 +777,11 @@ export class EscenariosPrueba {
    * @param {number} credibilidad2 - opcional: la del segundo.
    */
   static duplicados(fechaDeLaOtra, credibilidad1, credibilidad2) {
-    const lista = [{ id: "e1", tipo: "Exposition", fecha: "1920-05-14", credibilidad: credibilidad1,
+    const lista = [{ id: "e1", tipo: "Exhibition", fecha: "1920-05-14", credibilidad: credibilidad1,
       participantes: [EscenariosPrueba.#PERSONA("ana"), EscenariosPrueba.#PERSONA("bea"), EscenariosPrueba.#PERSONA("carla"),
         EscenariosPrueba.#GALERIA()] }];
     if (fechaDeLaOtra !== null) {
-      lista.push({ id: "e2", tipo: "Exposition", fecha: fechaDeLaOtra, credibilidad: credibilidad2,
+      lista.push({ id: "e2", tipo: "Exhibition", fecha: fechaDeLaOtra, credibilidad: credibilidad2,
         participantes: [EscenariosPrueba.#PERSONA("ana"), EscenariosPrueba.#PERSONA("bea"), EscenariosPrueba.#GALERIA()] });
     }
     return lista;
@@ -790,6 +793,6 @@ export class EscenariosPrueba {
     for (let i = 0; i < numero - 2; i++) {
       participantes.push(EscenariosPrueba.#PERSONA("visitante" + i));
     }
-    return [{ id: "e9", tipo: "Exposition", fecha: "1930", participantes: participantes }];
+    return [{ id: "e9", tipo: "Exhibition", fecha: "1930", participantes: participantes }];
   }
 }

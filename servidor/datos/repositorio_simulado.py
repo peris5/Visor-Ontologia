@@ -378,10 +378,7 @@ class RepositorioSimulado(RepositorioDatos):
 
     def __evento(self, nodo: dict[str, Any], id_entidad: str) -> dict[str, Any]:
         """(Privado) Un intermediario del detalle, en bruto."""
-        periodo = None
-        nodo_periodo = self.__proyector.auxiliar(nodo["id"], "periodo")
-        if nodo_periodo is not None:
-            periodo = dict(nodo_periodo["propiedades"])
+        periodo = self.__proyector.periodo(nodo["id"])
         lugar = None
         nodo_lugar = self.__proyector.auxiliar(nodo["id"], "lugar")
         if nodo_lugar is not None:

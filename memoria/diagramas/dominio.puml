@@ -1,5 +1,7 @@
 @startuml dominio
 ' Capítulo 4. Modelo de dominio (v5), sin decisiones de implementación.
+' Diseño de REFRACTS del 02/12/2026: la credibilidad de un dato es la
+' fiabilidad de su fuente.
 !include estilo.iuml
 
 abstract class Entidad {
@@ -12,7 +14,6 @@ class Obra
 
 abstract class Intermediario {
   periodo, lugar, fecha
-  credibilidad?
 }
 class "Relación entre\npersonas" as RelacionPersonas
 class Evento
@@ -20,11 +21,10 @@ class TipoDeRelacion
 
 class Participacion {
   rol
-  credibilidad?
 }
 class FuenteExterna {
   {field} tipo (libro, web, API)
-  credibilidad?
+  {field} fiabilidad (credibilidad de lo que documenta)
 }
 class RelacionDerivada {
   dibujable

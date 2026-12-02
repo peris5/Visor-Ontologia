@@ -24,7 +24,7 @@ import { Estadistica } from './Estadistica.js';
  * la central lo es; falso, si todas son falsas y no es cierto por otro lado.
  *
  * Los nombres de los tipos (Mentorship, Creation...) están aquí porque
- * definen qué se mide. Se aplican con herencia (Paint cuenta como Creation) y
+ * definen qué se mide. Se aplican con herencia (Marriage cuenta como FamilyRelationship) y
  * con tiposEquivalentes (STUDENT_OF cuenta como Mentorship). El cálculo de la
  * relevancia no los usa.
  */

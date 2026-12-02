@@ -5,8 +5,8 @@
  * por ejemplo STUDENT_OF).
  *
  *  - padres: sus padres en la jerarquía, del más cercano al más lejano
- *    (Marriage → ["Related", "Relationship"]).
- *  - familia: el padre más alto por debajo de la raíz (Marriage → Related).
+ *    (Marriage → ["FamilyRelationship", "Relationship"]).
+ *  - familia: el padre más alto por debajo de la raíz (Marriage → FamilyRelationship).
  *    Si solo tiene un padre (la raíz) o ninguno, el propio tipo. Sirve para
  *    agrupar la leyenda.
  *  - nombre: el de la configuración (nombresTipos) o, si es un tipo nuevo
@@ -88,7 +88,7 @@ export class TipoRelacion {
 
   /**
    * El padre más alto por debajo de la raíz; si no hay, el propio tipo.
-   * Marriage ["Related", "Relationship"] → "Related";
+   * Marriage ["FamilyRelationship", "Relationship"] → "FamilyRelationship";
    * Mentorship ["Relationship"] → "Mentorship"; STUDENT_OF [] → "STUDENT_OF".
    */
   getFamilia() {

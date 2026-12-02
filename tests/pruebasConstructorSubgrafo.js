@@ -25,10 +25,10 @@ function crearConstructor(umbral, maxNodos, mostrarDeducidos) {
   escenario.entidades.tomas = ["Person", "Tomás Roig"];
   const deSofia = [];
   for (let i = 0; i < 5; i++) {
-    deSofia.push(evento("Exposition", 11));
+    deSofia.push(evento("Exhibition", 11));
   }
   escenario.parejas.push({ a: "ana", b: "sofia", pruebas: deSofia });
-  escenario.parejas.push({ a: "luis", b: "tomas", pruebas: [evento("Exposition", 12)] });
+  escenario.parejas.push({ a: "luis", b: "tomas", pruebas: [evento("Exhibition", 12)] });
   const cache = new RepositorioVecindario(construirDatos(escenario), contextoEscenario());
   const piezas = crearPiezas(configuracionEscenario());
   return new ConstructorSubgrafo(cache, piezas.estrategia, piezas.calculador, umbral, maxNodos, mostrarDeducidos);
@@ -202,10 +202,10 @@ prueba("Constructor: un solo muelle por pareja, con el peso de lo que transmite"
     resto = resto * (1 - 0.14 * Math.pow(0.5, k));
   }
   const exposiciones = 1 - resto;
-  // Luis → Marta (Amistad, 0,5): Friendship>Friendship 0,4 y Exposition>Friendship 0,3.
+  // Luis → Marta (Amistad, 0,5): Friendship>Friendship 0,4 y Exhibition>Friendship 0,3.
   const aMarta = (1 - (1 - 0.5 * 0.4) * (1 - exposiciones * 0.3)) * 0.5;
   comprobar(Math.abs(peso["luis|marta"] - aMarta) < 0.001, "Luis–Marta: " + peso["luis|marta"]);
-  // Luis → Pedro (Matrimonio, 0,5; fE 0,6): Friendship>Marriage 0,3 y Exposition>Marriage 0,3.
+  // Luis → Pedro (Matrimonio, 0,5; fE 0,6): Friendship>Marriage 0,3 y Exhibition>Marriage 0,3.
   const aPedro = (1 - (1 - 0.5 * 0.3) * (1 - exposiciones * 0.3)) * 0.5 * 0.6;
   comprobar(Math.abs(peso["luis|pedro"] - aPedro) < 0.001, "Luis–Pedro: " + peso["luis|pedro"]);
 });

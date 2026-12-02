@@ -18,7 +18,7 @@ import { EquivalenciasTipos } from './EquivalenciasTipos.js';
  *   3. transferenciaPorDefecto.
  * En los pasos 1 y 2 se aplica la herencia por la jerarquía (IS_A): primero
  * tipo1 con tipo2 y con los padres de tipo2 (del más cercano al más lejano;
- * así Mentorship:maestro>Paint usa Mentorship:maestro>Creation), y después
+ * así Mentorship:maestro>Marriage usa Mentorship:maestro>FamilyRelationship), y después
  * cada padre de tipo1 con tipo2 y sus padres. Un tipo con equivalente usa los
  * de este en lugar de sus padres (EquivalenciasTipos).
  *

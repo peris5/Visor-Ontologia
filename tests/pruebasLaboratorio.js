@@ -24,7 +24,7 @@ function escenarioMedible() {
 async function medirEscenario(escenario, configuracion) {
   const medidor = new MedidorMuestra(new ClienteFalso(construirDatos(escenario)), contextoEscenario(),
     EscenariosPrueba.JERARQUIA, 0.3, 150);
-  return await medidor.medir({ ids: [escenario.central], intermediariosIgnorados: { Exposition: 2 } }, configuracion);
+  return await medidor.medir({ ids: [escenario.central], intermediariosIgnorados: { Exhibition: 2 } }, configuracion);
 }
 
 /** Las filas del resumen por clave. */
@@ -73,7 +73,7 @@ prueba("Laboratorio: un compañero que entra por otro motivo no cuenta como comp
   const escenario = EscenariosPrueba.academia();
   escenario.entidades.joaquin = ["Creator", "Joaquín"];
   escenario.parejas.push({ a: "ana", b: "joaquin", pruebas: [rel("Mentorship", { ana: "aprendiz", joaquin: "maestro" })] });
-  escenario.parejas.push({ a: "joaquin", b: "companeroAcademia", pruebas: [rel("coworking")] });
+  escenario.parejas.push({ a: "joaquin", b: "companeroAcademia", pruebas: [rel("Collaboration")] });
   const medidas = porClave(await medirEscenario(escenario, configuracionEscenario()));
   comprobarIgual(medidas.get("companeros").total, 300, "los otros 300: a ellos solo les transmite la academia");
 });
@@ -120,7 +120,7 @@ prueba("Laboratorio: con la v3, la artista prolífica llena el grafo de obras y 
 prueba("Laboratorio: las coexpuestas son obras de otros en la misma exposición", async function () {
   const datos = EscenariosPrueba.derivarDatos(EscenariosPrueba.entidadesEventos(), EscenariosPrueba.exposicion(true)
     .concat([{ id: "c1", tipo: "Creation", participantes: [{ id: "ana", via: "PARTICIPATES_IN" },
-      { id: "huerta", via: "PRODUCED" }] }]), true);
+      { id: "huerta", via: "CREATED" }] }]), true);
   const medidor = new MedidorMuestra(new ClienteFalso(datos), contextoEscenario(), EscenariosPrueba.JERARQUIA, 0.3, 150);
   const medidas = porClave(await medidor.medir({ ids: ["ana"] }, configuracionEscenario()));
   comprobarIgual(medidas.get("coexpuestas").total, 2, "Marina y Faro; Huerta es suya");
@@ -134,12 +134,12 @@ prueba("Laboratorio: «Tipos y datos» enseña lo que la configuración no prev�
   escenario.parejas.push({ a: "ana", b: "mecenas", pruebas: [rel("Inventado", { mecenas: "mecenas", ana: "protegida" })] });
   const datos = construirDatos(escenario);
   const ultima = datos.relaciones.length;
-  datos.relaciones.push(EscenariosPrueba.relacion("ev", "ana", "mecenas", "Exposition", 2,
+  datos.relaciones.push(EscenariosPrueba.relacion("ev", "ana", "mecenas", "Exhibition", 2,
     { idsIntermediarios: ["ev", "ev2"], fecha: "1910-01-02" }));
   comprobarIgual(datos.relaciones.length, ultima + 1, "un evento más");
   const medidor = new MedidorMuestra(new ClienteFalso(datos), contextoEscenario(), EscenariosPrueba.JERARQUIA, 0.3, 150);
-  const resumen = await medidor.medir({ ids: ["ana"], intermediariosIgnorados: { Exposition: 2 },
-    eventosJuntados: { Exposition: 5 } }, configuracionEscenario());
+  const resumen = await medidor.medir({ ids: ["ana"], intermediariosIgnorados: { Exhibition: 2 },
+    eventosJuntados: { Exhibition: 5 } }, configuracionEscenario());
 
   const tipos = tablaDe(resumen, "Tipos de relación");
   let inventado = null;
@@ -164,11 +164,46 @@ prueba("Laboratorio: «Tipos y datos» enseña lo que la configuración no prev�
   }
 
   const eventos = tablaDe(resumen, "Eventos");
-  comprobarIgual(eventos.filas[0].celdas[0], "Exposition", "exposiciones");
+  comprobarIgual(eventos.filas[0].celdas[0], "Exhibition", "exposiciones");
   comprobarIgual(eventos.filas[0].celdas[7], "1", "una juntada en lo cargado");
   comprobarIgual(eventos.filas[0].celdas[8], "5", "y cinco en toda la base de datos");
   const grandes = tablaDe(resumen, "Intermediarios grandes");
   comprobar(grandes.filas[0].aviso || grandes.filas[1].aviso, "los que ignora el servidor");
+});
+
+prueba("Laboratorio: «Diseño de la BD» y de dónde sale la credibilidad (diseño del 02/12)", async function () {
+  const escenario = escenarioMedible();
+  const datos = construirDatos(escenario);
+  datos.relaciones.push(EscenariosPrueba.relacion("ex1", "ana", "pedro", "Exhibition", 2,
+    { credibilidad: 0.8, credibilidadOrigen: "fuente", credibilidadPropiedad: "reliability" }));
+  datos.relaciones.push(EscenariosPrueba.relacion("ex2", "ana", "marta", "Exhibition", 2,
+    { credibilidad: 0.4, credibilidadOrigen: "fuente", credibilidadPropiedad: "reliability" }));
+  const medidor = new MedidorMuestra(new ClienteFalso(datos), contextoEscenario(), EscenariosPrueba.JERARQUIA, 0.3, 150);
+  const resumen = await medidor.medir({ ids: ["ana"], diseno: { relacionesSinTipo: 3, recortadas: { Person: 2 },
+    nombresAntiguos: { Exposition: 4, OCURRED_AT: 1 } } }, configuracionEscenario());
+
+  const diseno = tablaDe(resumen, "Diseño de la BD");
+  comprobarIgual(diseno.filas[0].celdas.join("|"), "Relaciones sin tipo (se ignoran)||3", "relaciones sin tipo, la primera");
+  comprobar(diseno.filas[0].aviso, "resaltada si hay alguna");
+  const textos = [];
+  for (let i = 1; i < diseno.filas.length; i++) {
+    textos.push(diseno.filas[i].celdas[1] + " " + diseno.filas[i].celdas[2]);
+  }
+  comprobarIgual(textos.join(", "), "Exposition 4, Person 2, OCURRED_AT 1", "de más a menos veces");
+
+  const origen = tablaDe(resumen, "Credibilidad: de dónde sale");
+  comprobarIgual(origen.filas[1].celdas.join("|"), "En sus fuentes (ExternalSource, la mayor)|2", "las dos, de fuentes");
+  comprobarIgual(origen.filas[0].celdas[1], "0", "ninguna en el dato");
+  comprobar(origen.nota.indexOf("100,0 % la sacan de las fuentes") > 0, "toda de fuentes: " + origen.nota);
+  const propiedades = tablaDe(resumen, "Credibilidad: propiedades encontradas y valores no válidos");
+  comprobarIgual(propiedades.filas[0].celdas.join("|"), "«reliability» en sus fuentes|2", "la propiedad leída");
+});
+
+prueba("Laboratorio: sin «diseno» en la muestra (un servidor anterior), la tabla sale sin nombres", async function () {
+  const resumen = await medirEscenario(escenarioMedible(), configuracionEscenario());
+  const diseno = tablaDe(resumen, "Diseño de la BD");
+  comprobarIgual(diseno.filas.length, 1, "solo la de las relaciones sin tipo");
+  comprobarIgual(diseno.filas[0].celdas[2], "0", "ninguna");
 });
 
 prueba("Laboratorio: medir los datos de ejemplo (con el mejor camino también)", async function () {

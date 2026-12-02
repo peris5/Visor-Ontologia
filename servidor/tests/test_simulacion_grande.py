@@ -15,8 +15,9 @@ from servidor.datos.repositorio_simulado import RepositorioSimulado
 from servidor.simulacion.generador_bd_grande import GeneradorBDGrande
 from servidor.tests.utilidades import cargar_configuracion
 
-# Los códigos de los nombres: C0001, P0001, H00001, AC01, I000123...
-CODIGO = re.compile(r"[A-Z]{1,2}\d+")
+# Los códigos de los nombres: C0001, P0001, H00001, AC01, I000123, DO001,
+# FCAT01 (fuentes)...
+CODIGO = re.compile(r"[A-Z]{1,4}\d+")
 
 
 def parametros_pequenos() -> dict[str, Any]:
@@ -59,29 +60,55 @@ def test_tamano_de_los_datos_completos() -> None:
         for etiqueta in contador:
             if etiqueta in nodo["etiquetas"]:
                 contador[etiqueta] = contador[etiqueta] + 1
-    assert contador == {"Creator": 2000, "Person": 3500, "Organization": 143, "HeritageItem": 22000}
+    # Las 22.000 obras y, de las novedades del 02/12, 20 piezas naturales y 20 documentos.
+    assert contador == {"Creator": 2000, "Person": 3500, "Organization": 143, "HeritageItem": 22040}
 
 
 def test_el_tres_por_ciento_de_los_eventos_con_lugar_esta_repetido_y_se_junta() -> None:
-    # Con los datos completos: se cuentan en el grafo los eventos con lugar y
-    # los que tienen fecha con día (dos por cada repetido), y el servidor junta
-    # exactamente esos.
+    # Con los datos completos: se cuentan en el grafo los eventos de
+    # coincidencia con lugar (HOSTED_BY) que empiezan en una fecha con día
+    # (startDate; dos por cada repetido), y el servidor junta exactamente esos.
+    # El porcentaje se mira en las exposiciones: con el diseño del 02/12 hay
+    # otros eventos con lugar que no se registran dos veces.
     configuracion = cargar_configuracion()
     datos = GeneradorBDGrande(configuracion.get_simulacion_grande()).generar()
-    con_lugar = 0
-    con_dia = 0
+    inicio: dict[str, str] = {}
+    for nodo in datos["nodos"]:
+        if "Period" in nodo["etiquetas"]:
+            inicio[nodo["id"]] = str(nodo["propiedades"].get("startDate", ""))
+    tipos_coincidencia = configuracion.get_tipos_coincidencia()
+    coincidencias: set[str] = set()
+    exposiciones: set[str] = set()
+    for nodo in datos["nodos"]:
+        if len(nodo["etiquetas"]) > 0 and nodo["etiquetas"][-1] in tipos_coincidencia:
+            coincidencias.add(nodo["id"])
+        if len(nodo["etiquetas"]) > 0 and nodo["etiquetas"][-1] == "Exhibition":
+            exposiciones.add(nodo["id"])
+    con_hospedaje: set[str] = set()
+    periodo_de: dict[str, str] = {}
     for relacion in datos["relaciones"]:
-        if relacion["tipo"] == "OCURRED_AT" and "date" in relacion["propiedades"]:
-            con_lugar = con_lugar + 1
-            if len(relacion["propiedades"]["date"]) == 10:
-                con_dia = con_dia + 1
+        if relacion["tipo"] == "HOSTED_BY" and relacion["desde"] in coincidencias:
+            con_hospedaje.add(relacion["desde"])
+        if relacion["tipo"] == "OCURRED_DURING":
+            periodo_de[relacion["desde"]] = inicio[relacion["hasta"]]
+    con_dia = 0
+    exposiciones_con_lugar = 0
+    exposiciones_con_dia = 0
+    for id_evento in con_hospedaje:
+        if id_evento in periodo_de and len(periodo_de[id_evento]) == 10:
+            con_dia = con_dia + 1
+        if id_evento in exposiciones and id_evento in periodo_de:
+            exposiciones_con_lugar = exposiciones_con_lugar + 1
+            if len(periodo_de[id_evento]) == 10:
+                exposiciones_con_dia = exposiciones_con_dia + 1
     repetidos = con_dia // 2
-    distintos = con_lugar - repetidos
     assert con_dia % 2 == 0
-    assert 0.02 < repetidos / distintos < 0.04
+    assert exposiciones_con_dia % 2 == 0
+    distintas = exposiciones_con_lugar - exposiciones_con_dia // 2
+    assert 0.02 < (exposiciones_con_dia // 2) / distintas < 0.04
     muestra = asyncio.run(RepositorioSimulado(datos, 0, configuracion).obtener_muestra(5, 7))
     assert sum(muestra["eventosJuntados"].values()) == repetidos
-    assert set(muestra["eventosJuntados"]) == {"Exposition", "Event", "Work"}
+    assert set(muestra["eventosJuntados"]) == {"Exhibition", "Event"}
 
 
 def test_hay_eventos_registrados_dos_veces_y_llegan_juntados(cliente: TestClient) -> None:
@@ -106,8 +133,9 @@ def test_muestra_con_la_misma_semilla_da_los_mismos(cliente: TestClient) -> None
     assert len(primera["ids"]) == 60
     assert len(set(primera["ids"])) == 60
     assert primera["creadores"] == 60
-    # 150 creadores, 100 personas, 600 obras y 143 organizaciones.
-    assert primera["entidades"] == 993
+    # 150 creadores, 100 personas, 600 obras, 143 organizaciones y, de las
+    # novedades del 02/12, 20 piezas naturales y 20 documentos.
+    assert primera["entidades"] == 1033
     assert cliente.get("/api/muestra?n=60&semilla=7").json() == primera
     otra = cliente.get("/api/muestra?n=60&semilla=8").json()
     # Los 25 con más relaciones son siempre los mismos; el resto, no.

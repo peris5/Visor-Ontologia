@@ -27,7 +27,7 @@ import { ObraDeArte } from '../src/modelo/ObraDeArte.js';
  */
 
 const NOMBRES_TIPOS = { Paint: "Pintura", Mentorship: "Mentoría", Friendship: "Amistad", Painter: "Pintor/a",
-  Creator: "Creador/a", Book: "Libro", Work: "Trabajo" };
+  Creator: "Creador/a", Book: "Libro", Employement: "Empleo" };
 
 /** Doble de ControladorExploracion: apunta lo que le pide el panel. */
 class ControladorFalsoInformacion {
@@ -85,7 +85,7 @@ function crearDetalle() {
       lugar: "Gandía", fecha: "1861", participantes: [], sinRelacion: true }),
     new Evento({ id: "e2", tipo: "Death", padres: ["Event"], periodo: new Periodo("1932", "1932", ""),
       lugar: "Valencia", fecha: "", participantes: [], sinRelacion: true }),
-    new Evento({ id: "e3", tipo: "Work", padres: ["Event"], nombre: "Trabajo en el Museo", rol: "restauradora",
+    new Evento({ id: "e3", tipo: "Employement", padres: ["Professional", "Relationship"], nombre: "Trabajo en el Museo", rol: "restauradora",
       periodo: new Periodo("1900", "1905", ""), lugar: "", fecha: "", participantes: ["Museo de Bellas Artes"] })
   ];
   const imagenes = [new Imagen("https://example.org/imagenes/n1.jpg", "Retrato de Elena", 1)];
@@ -145,7 +145,7 @@ prueba("PanelInformacion: «Cargando…» y después el detalle (vida, eventos, 
   const eventos = p.padre.querySelectorAll(".informacion-eventos li");
   comprobarIgual(eventos.length, 1, "solo los otros eventos (no nacimiento ni defunción)");
   comprobarIgual(eventos[0].textContent,
-    "Trabajo: Trabajo en el Museo · 1900–1905 · como restauradora · con Museo de Bellas Artes", "evento");
+    "Empleo: Trabajo en el Museo · 1900–1905 · como restauradora · con Museo de Bellas Artes", "evento");
 
   const imagen = p.padre.querySelector(".informacion-imagenes img");
   comprobarIgual(imagen.getAttribute("alt"), "Retrato de Elena", "texto alternativo = caption");
@@ -253,7 +253,7 @@ prueba("PanelInformacion: S, R, C, origen, evidencia propia y camino de los nodo
 prueba("PanelInformacion: con la v4 Marta es deducida, y el panel sigue diciendo que coincidió en 3 exposiciones", async function () {
   const escenario = escenarioAna();
   escenario.entidades.tomas = ["Person", "Tomás Roig"];
-  escenario.parejas.push({ a: "ana", b: "tomas", pruebas: [evento("Exposition", 50)] });
+  escenario.parejas.push({ a: "ana", b: "tomas", pruebas: [evento("Exhibition", 50)] });
   const piezas = crearPiezas(configuracionEscenario());
   const subgrafo = await new ConstructorSubgrafo(cacheEscenario(escenario), piezas.estrategia, piezas.calculador, 0, 150)
     .construir("ana");
@@ -275,8 +275,8 @@ prueba("PanelInformacion: con la v4 Marta es deducida, y el panel sigue diciendo
 prueba("PanelInformacion: una relación de un evento juntado dice cuántos registros tiene", async function () {
   const cache = new RepositorioVecindario({
     ids: ["a", "b"], entidades: [entidadDePrueba("a", ["Person"], "Ana"), entidadDePrueba("b", ["Person"], "Bea")],
-    relaciones: [relacionDePrueba("e1", "a", "b", "Exposition", 3, { idsIntermediarios: ["e1", "e2"] }),
-      relacionDePrueba("e3", "a", "b", "Exposition", 3)]
+    relaciones: [relacionDePrueba("e1", "a", "b", "Exhibition", 3, { idsIntermediarios: ["e1", "e2"] }),
+      relacionDePrueba("e3", "a", "b", "Exhibition", 3)]
   }, contextoEscenario());
   const piezas = crearPiezas(configuracionEscenario());
   const subgrafo = await new ConstructorSubgrafo(cache, piezas.estrategia, piezas.calculador, 0, 150).construir("a");

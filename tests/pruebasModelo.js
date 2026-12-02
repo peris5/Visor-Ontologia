@@ -9,6 +9,7 @@ import { Relacion } from '../src/modelo/Relacion.js';
 import { NodoRelevante } from '../src/modelo/NodoRelevante.js';
 import { Subgrafo } from '../src/modelo/Subgrafo.js';
 import { FabricaEntidades } from '../src/datos/FabricaEntidades.js';
+import { Periodo } from '../src/modelo/Periodo.js';
 
 /*
  * Pruebas del modelo de dominio (src/modelo/).
@@ -153,4 +154,14 @@ prueba("Modelo: getValor guarda el valor de la BD aunque cambie la relevancia", 
   relacion.setRelevancia(0.5);
   comprobarIgual(relacion.getRelevancia(), 0.5, "relevancia nueva");
   comprobarIgual(relacion.getValor(), 0.8, "el valor no cambia");
+});
+prueba("Periodo: startDate y endDate (diseño del 02/12), con from y to como alias", function () {
+  const nuevo = Periodo.desdePropiedades({ startDate: "1902", endDate: "1908", description: "" });
+  comprobarIgual(nuevo.getTexto(), "1902–1908", "startDate y endDate");
+  const antiguo = Periodo.desdePropiedades({ from: "1902", to: "1908" });
+  comprobarIgual(antiguo.getTexto(), "1902–1908", "from y to");
+  const los = Periodo.desdePropiedades({ startDate: "1903", from: "1902", to: "1908" });
+  comprobarIgual(los.getDesde() + "|" + los.getHasta(), "1903|1908", "manda el nombre nuevo");
+  comprobarIgual(Periodo.desdePropiedades({ startDate: "1920-05-14" }).getTexto(), "desde 1920-05-14", "con día");
+  comprobarIgual(Periodo.desdePropiedades(null), null, "sin periodo");
 });

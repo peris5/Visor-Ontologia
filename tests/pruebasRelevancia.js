@@ -12,8 +12,8 @@ import { CONFIGURACION_RELEVANCIA } from './utilidadesPruebas.js';
  * relación, r = peso(tipo) × (2/n)^β × f_t.
  */
 
-const MATRIMONIO = new TipoRelacion("Marriage", "Matrimonio", "#000000", ["Related", "Relationship"]);
-const EXPOSICION = new TipoRelacion("Exposition", "Exposición", "#000000", ["Event"]);
+const MATRIMONIO = new TipoRelacion("Marriage", "Matrimonio", "#000000", ["FamilyRelationship", "Relationship"]);
+const EXPOSICION = new TipoRelacion("Exhibition", "Exposición", "#000000", ["Event"]);
 const PINTURA = new TipoRelacion("Paint", "Pintura", "#000000", ["Creation", "Event"]);
 const NUEVO = new TipoRelacion("Commission", "Encargo", "#000000", []);
 
@@ -86,7 +86,7 @@ prueba("RelevanciaCompuesta: el factor de tiempo penaliza lo que queda lejos de 
     "40 años después de la época");
   comprobarIgual(estrategia.getFactorTiempo(sinFecha), 0.9, "sin fecha");
   comprobarIgual(estrategia.getFactorTiempo(crearRelacion(MATRIMONIO, { fecha: "1990" })), 1,
-    "Marriage hereda de Related, que está en tiposSinTiempo");
+    "Marriage hereda de FamilyRelationship, que está en tiposSinTiempo");
 });
 
 prueba("RelevanciaCompuesta: la época sale de los años de las relaciones", function () {

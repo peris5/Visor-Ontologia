@@ -10,27 +10,30 @@ import { TipoRelacion } from '../modelo/TipoRelacion.js';
  *    el botón «Explorar su red». Debajo, el DETALLE, que se pide aparte al
  *    servidor (con «Cargando…» mientras llega y sin bloquear la vista 3D):
  *    nacimiento, defunción y residencia, sus otros eventos y relaciones, su
- *    ubicación, sus imágenes y sus fuentes.
+ *    ubicación, en una obra sus materiales y técnicas, sus imágenes y sus
+ *    fuentes (con editorial, fecha y fiabilidad si las tienen).
  *  - de una RELACIÓN: tipo, «Origen (rol) → Destino (rol)» (cada nombre es
  *    un botón que selecciona ese nodo), periodo, lugar, fecha, relevancia y,
  *    si hay más relaciones entre esas dos entidades, cuáles.
  *
  * Los nombres de los tipos salen de nombresTipos (configuración) o, si es un
  * tipo nuevo, del automático (TipoRelacion.nombrar). Las únicas etiquetas
- * de Neo4j escritas aquí son Birth, Death y Live (los tiposSinRelacion), para
- * poder mostrarlas como «Nacimiento», «Defunción» y «Residencia».
+ * de Neo4j escritas aquí son Birth, Death y Residence, para poder mostrarlas
+ * como «Nacimiento», «Defunción» y «Residencia».
  *
  * aria-live="polite": los lectores de pantalla leen el contenido nuevo
  * cuando cambia, sin interrumpir lo que estuvieran leyendo.
  */
 export class PanelInformacion extends ComponenteUI {
-  // Los datos de vida de una persona (tiposSinRelacion de la configuración)
-  // y cómo se llaman en el panel. Es la única excepción a no escribir
-  // etiquetas de Neo4j en el código: hace falta para ponerles nombre.
+  // Los datos de vida de una persona (Birth y Death son los tiposSinRelacion
+  // de la configuración; Residence, en el diseño del 02/12/2026, es una
+  // relación de una persona con un lugar) y cómo se llaman en el panel. Es la
+  // única excepción a no escribir etiquetas de Neo4j en el código: hace falta
+  // para ponerles nombre.
   static TIPOS_DE_VIDA = Object.freeze([
     ["Birth", "Nacimiento"],
     ["Death", "Defunción"],
-    ["Live", "Residencia"]
+    ["Residence", "Residencia"]
   ]);
   // Nombre para mostrar de los atributos conocidos. Los que no estén aquí
   // (propiedades nuevas de la BD) se muestran separando las palabras.
@@ -390,6 +393,14 @@ export class PanelInformacion extends ComponenteUI {
     if (ubicacion.length > 0) {
       PanelInformacion.#anadirDato(datos, "Ubicación", PanelInformacion.#unir(ubicacion, ", "));
     }
+    const materiales = detalle.getMateriales();
+    if (materiales.length > 0) {
+      PanelInformacion.#anadirDato(datos, "Materiales", PanelInformacion.#unir(materiales, ", "));
+    }
+    const tecnicas = detalle.getTecnicas();
+    if (tecnicas.length > 0) {
+      PanelInformacion.#anadirDato(datos, "Técnicas", PanelInformacion.#unir(tecnicas, ", "));
+    }
     if (datos.childNodes.length > 0) {
       this.#detalle.appendChild(datos);
     }
@@ -435,8 +446,8 @@ export class PanelInformacion extends ComponenteUI {
   }
 
   /**
-   * «Fuente: Nombre (Libro), actualizada el 15/07/2026», con
-   * enlace si tiene url.
+   * «Fuente: Nombre (Libro), Editorial X, 1998, fiabilidad 0,85, actualizada
+   * el 15/07/2026», con enlace si tiene url.
    */
   #mostrarFuentes(detalle) {
     const fuentes = detalle.getFuentes();
@@ -453,6 +464,15 @@ export class PanelInformacion extends ComponenteUI {
       const partes = ["Fuente: ", nombre];
       if (fuente.getTipo() !== "") {
         partes.push(" (" + TipoRelacion.nombrar(fuente.getTipo(), this.#nombresTipos) + ")");
+      }
+      if (fuente.getEditorial() !== "") {
+        partes.push(", " + fuente.getEditorial());
+      }
+      if (fuente.getPublicada() !== "") {
+        partes.push(", " + fuente.getPublicada());
+      }
+      if (fuente.getFiabilidad() !== "") {
+        partes.push(", fiabilidad " + fuente.getFiabilidad().replace(".", ","));
       }
       if (fuente.getActualizada() !== "") {
         partes.push(", actualizada el " + PanelInformacion.#formatearFecha(fuente.getActualizada()));
