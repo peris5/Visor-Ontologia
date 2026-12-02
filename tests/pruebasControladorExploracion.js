@@ -158,6 +158,10 @@ class EscenaFalsa {
   setModoDisposicion(modo) {
     this.modoDisposicion = modo;
   }
+
+  setVista(vista) {
+    this.vista = vista;
+  }
 }
 
 /** Doble de InterfazUsuario: apunta lo que se le pide. */
@@ -217,6 +221,10 @@ class InterfazFalsa {
 
   setModoDisposicion(modo) {
     this.modoDisposicion = modo;
+  }
+
+  setVista(vista) {
+    this.vista = vista;
   }
 }
 
@@ -419,6 +427,20 @@ prueba("Controlador: cambiarDisposicion cambia el modo en la escena y en la inte
   p.controlador.cambiarDisposicion("POR_GRUPOS");
   comprobarIgual(p.escena.modoDisposicion, "POR_GRUPOS", "escena");
   comprobarIgual(p.interfaz.modoDisposicion, "POR_GRUPOS", "interfaz");
+  comprobarIgual(p.gestor.peticiones.length, peticiones, "no pide ningún subgrafo");
+});
+
+prueba("Controlador: cambiarVista cambia la vista en la escena y en la interfaz, actualiza la leyenda y no pide nada", async function () {
+  const p = crearControladorDePrueba();
+  await p.controlador.iniciar("A");
+  const peticiones = p.gestor.peticiones.length;
+  const leyendas = p.interfaz.leyendas.length;
+  const filtros = p.escena.filtrosAplicados;
+  p.controlador.cambiarVista("2D");
+  comprobarIgual(p.escena.vista, "2D", "escena");
+  comprobarIgual(p.interfaz.vista, "2D", "interfaz");
+  comprobarIgual(p.interfaz.leyendas.length, leyendas + 1, "leyenda actualizada");
+  comprobarIgual(p.escena.filtrosAplicados, filtros + 1, "el filtro, otra vez");
   comprobarIgual(p.gestor.peticiones.length, peticiones, "no pide ningún subgrafo");
 });
 

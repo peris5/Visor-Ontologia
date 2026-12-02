@@ -41,6 +41,7 @@ import './pruebasControladorExploracion.js';
 import './pruebasSimulacionFuerzas.js';
 import './pruebasCalculadorDisposicion.js';
 import './pruebasDisposicion.js';
+import './pruebasVista2D.js';
 import './pruebasFabricaNodosVisuales.js';
 import './pruebasEnlaceVisual.js';
 import './pruebasLeyenda.js';

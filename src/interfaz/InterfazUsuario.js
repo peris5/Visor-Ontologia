@@ -5,6 +5,7 @@ import { Leyenda } from './Leyenda.js';
 import { IndicadorEstado } from './IndicadorEstado.js';
 import { BarraNavegacion } from './BarraNavegacion.js';
 import { ControlDisposicion } from './ControlDisposicion.js';
+import { ControlVista } from './ControlVista.js';
 import { EstadoCarga } from '../logica/EstadoCarga.js';
 
 /**
@@ -16,7 +17,7 @@ import { EstadoCarga } from '../logica/EstadoCarga.js';
  *
  * La página (index.html) tiene unas zonas vacías marcadas con data-zona;
  * inicializar() monta cada componente en la suya:
- *   superior: buscador, umbral, disposición y navegación · izquierda: leyenda ·
+ *   superior: buscador, umbral, vista (3D o 2D), disposición y navegación · izquierda: leyenda ·
  *   derecha: información · estado: aviso de carga y de error.
  */
 export class InterfazUsuario {
@@ -27,6 +28,7 @@ export class InterfazUsuario {
   #indicadorEstado;
   #barraNavegacion;
   #controlDisposicion;
+  #controlVista;
 
   constructor() {
     this.#panelBusqueda = null;
@@ -36,6 +38,7 @@ export class InterfazUsuario {
     this.#indicadorEstado = null;
     this.#barraNavegacion = null;
     this.#controlDisposicion = null;
+    this.#controlVista = null;
   }
 
   /**
@@ -50,6 +53,7 @@ export class InterfazUsuario {
     this.#controlUmbral = new ControlUmbral(controlador);
     this.#barraNavegacion = new BarraNavegacion(controlador);
     this.#controlDisposicion = new ControlDisposicion(controlador);
+    this.#controlVista = new ControlVista(controlador);
     this.#leyenda = new Leyenda(controlador);
     this.#panelInformacion = new PanelInformacion(controlador, contexto);
     this.#indicadorEstado = new IndicadorEstado(controlador);
@@ -57,6 +61,7 @@ export class InterfazUsuario {
     const superior = InterfazUsuario.#zona(raiz, "superior");
     this.#panelBusqueda.montar(superior);
     this.#controlUmbral.montar(superior);
+    this.#controlVista.montar(superior);
     this.#controlDisposicion.montar(superior);
     this.#barraNavegacion.montar(superior);
     this.#leyenda.montar(InterfazUsuario.#zona(raiz, "izquierda"));
@@ -121,6 +126,13 @@ export class InterfazUsuario {
    */
   setModoDisposicion(modo) {
     this.#controlDisposicion.setModo(modo);
+  }
+
+  /**
+   * @param {string} vista - la vista elegida (ModoVista).
+   */
+  setVista(vista) {
+    this.#controlVista.setVista(vista);
   }
 
   /**

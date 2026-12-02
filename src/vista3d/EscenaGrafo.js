@@ -111,13 +111,24 @@ export class EscenaGrafo {
     observador.observe(contenedor);
     this.#redimensionar();
 
-    this.#renderizador.setAnimationLoop(function () {
-      escenaGrafo.#animar();
-    });
+    this.reanudar();
 
     if (controlador !== null && controlador !== undefined) {
       this.#selector = new SelectorInteraccion(this, controlador, contenedor);
     }
+  }
+
+  /** Para el bucle de animación (cuando se ve la vista 2D: no hace falta dibujar lo que no se ve). */
+  pausar() {
+    this.#renderizador.setAnimationLoop(null);
+  }
+
+  /** Vuelve a poner en marcha el bucle de animación. */
+  reanudar() {
+    const escenaGrafo = this;
+    this.#renderizador.setAnimationLoop(function () {
+      escenaGrafo.#animar();
+    });
   }
 
   /** Dibuja un subgrafo nuevo (borra el anterior). */

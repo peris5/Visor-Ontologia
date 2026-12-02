@@ -4,6 +4,9 @@ import { GestorSubgrafos } from '../logica/GestorSubgrafos.js';
 import { Buscador } from '../logica/Buscador.js';
 import { ControladorExploracion } from '../logica/ControladorExploracion.js';
 import { EscenaGrafo } from '../vista3d/EscenaGrafo.js';
+import { EscenaGrafo2D } from '../vista2d/EscenaGrafo2D.js';
+import { ConmutadorEscenas } from '../vista2d/ConmutadorEscenas.js';
+import { ModoVista } from '../vista2d/ModoVista.js';
 import { NodoVisual } from '../vista3d/NodoVisual.js';
 import { InterfazUsuario } from '../interfaz/InterfazUsuario.js';
 import { FabricaEntidades } from '../datos/FabricaEntidades.js';
@@ -11,7 +14,8 @@ import { FabricaEntidades } from '../datos/FabricaEntidades.js';
 /**
  * Arranca la página: crea todas las piezas, las conecta y empieza.
  *
- *   Aplicacion ──crea──▶ ControladorExploracion ◀──avisan── EscenaGrafo / InterfazUsuario
+ *   Aplicacion ──crea──▶ ControladorExploracion ◀──avisan── EscenaGrafo o EscenaGrafo2D / InterfazUsuario
+ *                              │                          (ConmutadorEscenas elige cuál se ve)
  *                              │
  *                              ├──▶ Buscador (índice de nombres, en memoria)
  *                              └──▶ GestorSubgrafos ──▶ ClienteServicio ──▶ API Python
@@ -142,8 +146,15 @@ export class Aplicacion {
     // Las vistas necesitan el controlador (para avisarle de los clics) y el
     // controlador necesita las vistas (para mostrar cosas): primero el
     // controlador, después las vistas, y al final se conectan.
-    this.#escena = new EscenaGrafo();
-    this.#escena.inicializar(document.getElementById("contenedor3d"), this.#controlador);
+    // Dos escenas, la 3D y la 2D, y un conmutador que el controlador usa
+    // como si fuera una sola: se ve la elegida en «Vista» (al empezar, la 3D).
+    const contenedor3d = document.getElementById("contenedor3d");
+    const contenedor2d = document.getElementById("contenedor2d");
+    const escena3d = new EscenaGrafo();
+    escena3d.inicializar(contenedor3d, this.#controlador);
+    const escena2d = new EscenaGrafo2D();
+    escena2d.inicializar(contenedor2d, this.#controlador);
+    this.#escena = new ConmutadorEscenas(escena3d, contenedor3d, escena2d, contenedor2d, ModoVista.TRES_D);
     this.#interfaz = new InterfazUsuario();
     this.#interfaz.inicializar(document.getElementById("interfaz"), this.#controlador, this.#contexto);
     this.#controlador.conectar(this.#escena, this.#interfaz);

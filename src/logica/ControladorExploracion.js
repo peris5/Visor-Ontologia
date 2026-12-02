@@ -8,7 +8,8 @@ import { AjustadorUmbral } from './AjustadorUmbral.js';
  * hacer y se lo pide a quien corresponda:
  *  - el MODELO: GestorSubgrafos (subgrafos), Buscador (sugerencias),
  *    FiltroVisualizacion (qué se ve) e HistorialNavegacion (volver);
- *  - las VISTAS: EscenaGrafo (lo 3D) e InterfazUsuario (lo 2D).
+ *  - las VISTAS: la escena del grafo (EscenaGrafo en 3D o EscenaGrafo2D en un
+ *    plano, a través de ConmutadorEscenas) e InterfazUsuario (los paneles).
  *
  * Así ninguna vista habla con otra ni con el modelo: un clic en un nodo
  * llega aquí, y aquí se decide que hay que resaltarlo en la escena y
@@ -254,6 +255,19 @@ export class ControladorExploracion {
   cambiarDisposicion(modo) {
     this.#escena.setModoDisposicion(modo);
     this.#interfaz.setModoDisposicion(modo);
+  }
+
+  /**
+   * Cambia entre la vista 3D y la 2D. No pide nada al servidor ni cambia el
+   * subgrafo: la escena nueva dibuja el mismo, con el mismo filtro y lo
+   * mismo resaltado. La leyenda se actualiza (cuenta lo que se ve).
+   *
+   * @param {string} vista - un valor de ModoVista.
+   */
+  cambiarVista(vista) {
+    this.#escena.setVista(vista);
+    this.#interfaz.setVista(vista);
+    this.#aplicarFiltro();
   }
 
   /** Vuelve a la vista inicial de la cámara. */

@@ -291,10 +291,22 @@ body.pagina-laboratorio main {
  * apilamiento": todo lo de dentro (las etiquetas 3D y la etiqueta flotante)
  * queda en la capa 0, y la interfaz, con z-index mayor, siempre queda por encima.
  */
-.contenedor-3d {
+.contenedor-3d,
+.contenedor-2d {
   position: fixed;
   inset: 0;
   z-index: 0;
+}
+
+/* La vista 2D (EscenaGrafo2D): el lienzo ocupa todo el contenedor. */
+.contenedor-2d canvas {
+  display: block;
+  touch-action: none;
+}
+
+.control-vista {
+  display: grid;
+  gap: 2px;
 }
 
 .contenedor-3d canvas {
