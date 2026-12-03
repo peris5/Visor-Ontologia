@@ -3,7 +3,15 @@
  * usa el DOM ni el lienzo: trabaja con objetos { x, y } en píxeles de la
  * escena, así se puede probar sin navegador.
  *
- * Fuerzas de cada paso:
+ * Como en la vista 3D (SimulacionFuerzas), la DISTANCIA a la entidad
+ * central es la relevancia S del nodo y nada la cambia:
+ *        radio(S) = radioMinimo + radioVariable · (1 − S)
+ * Después de cada paso, cada nodo se coloca de nuevo sobre la
+ * circunferencia de su radio, en la dirección en que haya quedado: las
+ * fuerzas solo pueden GIRARLO alrededor de la central, y también el usuario
+ * al arrastrarlo. Así la distancia al centro se lee siempre como relevancia.
+ *
+ * Fuerzas de cada paso (deciden el ángulo de cada nodo):
  *  - repulsión entre todos los nodos (n ≤ 150, así que n² vale):
  *        f = repulsion / d²
  *  - un muelle por pareja (los muelles del subgrafo, que pone
@@ -11,8 +19,8 @@
  *    relación con peso 0,5). Cuanto más transmite la pareja, más corto:
  *        longitud = longitudBase − longitudVariable · peso
  *        f = rigidez · (d − longitud)
- *  - una gravedad suave hacia el centro y, en el modo «Por grupos», hacia el
- *    centro de su grupo.
+ *    Con la central no hay muelle: su distancia la fija el radio.
+ *  - en el modo «Por grupos», una atracción hacia el centro de su grupo.
  *
  * La entidad central está fija en el origen. La «energía» empieza en 1 y
  * baja en cada paso: cuando pasa de energiaMinima, la simulación se para.
@@ -23,17 +31,17 @@ export class SimulacionPlana {
     rigidez: 0.02,
     longitudBase: 220,
     longitudVariable: 120,
-    gravedad: 0.004,
     atraccionGrupo: 0.01,
     rozamiento: 0.6,
     enfriamiento: 0.993,
     energiaMinima: 0.005,
-    radioInicial: 80,
-    radioInicialVariable: 220
+    // Los mismos que en 3D (6 y 40 unidades), en píxeles: S = 1 a 60 px y S = 0 a 460 px.
+    radioMinimo: 60,
+    radioVariable: 400
   });
 
   #parametros;
-  // Nodos: { id, x, y, vx, vy, fijo, arrastrado }.
+  // Nodos: { id, x, y, vx, vy, radio, fijo, arrastrado }.
   #nodos;
   #indicePorId;
   // Muelles: { a, b, peso } (a y b son posiciones en #nodos).
@@ -58,13 +66,27 @@ export class SimulacionPlana {
   }
 
   /**
+   * La distancia a la central de un nodo con esa relevancia S (entre 0 y 1).
+   * La misma fórmula que en 3D, en píxeles.
+   */
+  distanciaSegunRelevancia(relevancia) {
+    let s = relevancia;
+    if (typeof s !== "number" || Number.isNaN(s)) {
+      s = 0;
+    }
+    s = Math.max(0, Math.min(1, s));
+    return this.#parametros.radioMinimo + (1 - s) * this.#parametros.radioVariable;
+  }
+
+  /**
    * Prepara la simulación para un subgrafo.
    *
-   * Los nodos que ya estaban (en posicionesPrevias) conservan su sitio,
-   * trasladado para que la nueva central quede en el origen: así, al
-   * navegar o al mover el umbral, el dibujo no salta. Los nuevos se colocan
-   * en una espiral (ángulo áureo), más lejos cuanto menos relevantes: la
-   * misma entidad empieza siempre igual.
+   * Los nodos que ya estaban (en posicionesPrevias) conservan su DIRECCIÓN
+   * respecto a la nueva central (la posición se traslada para que la
+   * central quede en el origen) y se colocan a la distancia de su nueva
+   * relevancia: así, al navegar o al mover el umbral, el dibujo no gira de
+   * golpe. Los nuevos se colocan en una espiral (ángulo áureo): la misma
+   * entidad empieza siempre igual.
    *
    * @param {Subgrafo} subgrafo
    * @param {Map<string, {x:number, y:number}>|null} posicionesPrevias
@@ -77,21 +99,17 @@ export class SimulacionPlana {
     }
     this.#nodos = [];
     this.#indicePorId = new Map();
-    const anguloAureo = Math.PI * (3 - Math.sqrt(5));
     const nodos = subgrafo.getNodos();
     for (let i = 0; i < nodos.length; i++) {
       const id = nodos[i].getEntidad().getId();
-      const nodo = { id: id, x: 0, y: 0, vx: 0, vy: 0, fijo: id === idCentral, arrastrado: false };
+      const nodo = { id: id, x: 0, y: 0, vx: 0, vy: 0, radio: 0, fijo: id === idCentral, arrastrado: false };
       if (!nodo.fijo) {
+        nodo.radio = this.distanciaSegunRelevancia(nodos[i].getRelevancia());
         if (posicionesPrevias !== null && posicionesPrevias !== undefined && posicionesPrevias.has(id)) {
           nodo.x = posicionesPrevias.get(id).x - origen.x;
           nodo.y = posicionesPrevias.get(id).y - origen.y;
-        } else {
-          const radio = this.#parametros.radioInicial + this.#parametros.radioInicialVariable *
-            (1 - nodos[i].getRelevancia());
-          nodo.x = Math.cos(i * anguloAureo) * radio;
-          nodo.y = Math.sin(i * anguloAureo) * radio;
         }
+        this.#recolocarEnSuRadio(nodo, i);
       }
       this.#indicePorId.set(id, this.#nodos.length);
       this.#nodos.push(nodo);
@@ -152,26 +170,31 @@ export class SimulacionPlana {
   }
 
   /**
-   * El usuario arrastra un nodo: se queda donde está el puntero hasta que
-   * lo suelte. La central no se mueve.
+   * El usuario arrastra un nodo: gira alrededor de la central hasta la
+   * dirección del puntero y se queda ahí hasta que lo suelte. Su distancia
+   * a la central no cambia, porque es su relevancia. La central no se mueve.
    */
   arrastrar(id, x, y) {
     if (!this.#indicePorId.has(id)) {
       return;
     }
-    const nodo = this.#nodos[this.#indicePorId.get(id)];
+    const indice = this.#indicePorId.get(id);
+    const nodo = this.#nodos[indice];
     if (nodo.fijo) {
       return;
     }
     nodo.arrastrado = true;
-    nodo.x = x;
-    nodo.y = y;
+    if (x !== 0 || y !== 0) {
+      nodo.x = x;
+      nodo.y = y;
+    }
+    this.#recolocarEnSuRadio(nodo, indice);
     nodo.vx = 0;
     nodo.vy = 0;
     this.reactivar(0.3);
   }
 
-  /** El usuario suelta el nodo: vuelve a moverse con las fuerzas. */
+  /** El usuario suelta el nodo: vuelve a moverse (girar) con las fuerzas. */
   soltar(id) {
     if (this.#indicePorId.has(id)) {
       this.#nodos[this.#indicePorId.get(id)].arrastrado = false;
@@ -199,7 +222,13 @@ export class SimulacionPlana {
     if (!this.#indicePorId.has(idA) || !this.#indicePorId.has(idB)) {
       return;
     }
-    this.#muelles.push({ a: this.#indicePorId.get(idA), b: this.#indicePorId.get(idB), peso: peso });
+    const a = this.#indicePorId.get(idA);
+    const b = this.#indicePorId.get(idB);
+    // Con la central no hay muelle: la distancia la fija el radio.
+    if (this.#nodos[a].fijo || this.#nodos[b].fijo) {
+      return;
+    }
+    this.#muelles.push({ a: a, b: b, peso: peso });
   }
 
   #aplicarRepulsion() {
@@ -243,7 +272,10 @@ export class SimulacionPlana {
     }
   }
 
-  /** Gravedad, atracción al grupo, rozamiento y avance. La central vuelve al origen. */
+  /**
+   * Atracción al grupo, rozamiento y avance; después, cada nodo vuelve a su
+   * radio. La central vuelve al origen.
+   */
   #mover() {
     const centros = this.#centrosDeGrupo();
     for (let i = 0; i < this.#nodos.length; i++) {
@@ -257,18 +289,36 @@ export class SimulacionPlana {
         nodo.vy = 0;
         continue;
       }
-      let ax = -nodo.x * this.#parametros.gravedad;
-      let ay = -nodo.y * this.#parametros.gravedad;
+      let ax = 0;
+      let ay = 0;
       if (centros !== null && this.#grupos.has(nodo.id)) {
         const centro = centros.get(this.#grupos.get(nodo.id));
-        ax = ax + (centro.x - nodo.x) * this.#parametros.atraccionGrupo;
-        ay = ay + (centro.y - nodo.y) * this.#parametros.atraccionGrupo;
+        ax = (centro.x - nodo.x) * this.#parametros.atraccionGrupo;
+        ay = (centro.y - nodo.y) * this.#parametros.atraccionGrupo;
       }
       nodo.vx = (nodo.vx + ax) * this.#parametros.rozamiento * this.#energia;
       nodo.vy = (nodo.vy + ay) * this.#parametros.rozamiento * this.#energia;
       nodo.x = nodo.x + nodo.vx;
       nodo.y = nodo.y + nodo.vy;
+      this.#recolocarEnSuRadio(nodo, i);
     }
+  }
+
+  /**
+   * Lleva el nodo a la circunferencia de su radio, en la dirección en que
+   * esté. Si está justo en el origen (no tiene dirección), toma la de la
+   * espiral de ángulo áureo según su posición en la lista.
+   */
+  #recolocarEnSuRadio(nodo, indice) {
+    let longitud = Math.sqrt(nodo.x * nodo.x + nodo.y * nodo.y);
+    if (longitud === 0) {
+      const anguloAureo = Math.PI * (3 - Math.sqrt(5));
+      nodo.x = Math.cos(indice * anguloAureo);
+      nodo.y = Math.sin(indice * anguloAureo);
+      longitud = 1;
+    }
+    nodo.x = nodo.x * nodo.radio / longitud;
+    nodo.y = nodo.y * nodo.radio / longitud;
   }
 
   /** @returns {Map<number, {x, y}>|null} el centro de cada grupo, o null en el modo libre. */

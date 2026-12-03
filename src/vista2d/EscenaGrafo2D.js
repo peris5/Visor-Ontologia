@@ -14,12 +14,14 @@ import { TipoEntidad } from '../modelo/TipoEntidad.js';
  * Lo que se ve es lo mismo que en 3D: la misma forma y color por tipo de
  * entidad (círculo azul, cuadrado naranja, rombo verde), la misma opacidad
  * (certeza y credibilidad, NodoVisual.opacidadDe), las relaciones del color
- * de su tipo y discontinuas si no están declaradas, y varias relaciones de
- * una pareja como curvas separadas. Cambia que el tamaño del nodo es su
- * relevancia (en 3D la relevancia es la distancia al centro).
+ * de su tipo y discontinuas si no están declaradas, varias relaciones de
+ * una pareja como curvas separadas, la DISTANCIA a la central según la
+ * relevancia S (SimulacionPlana, la misma fórmula que en 3D) y el TAMAÑO
+ * según la centralidad (con la raíz cuadrada de FabricaNodosVisuales).
  *
  * Con el ratón: clic en un nodo o una relación → su información; doble clic
- * en un nodo → navegar a él; arrastrar un nodo → moverlo; arrastrar el fondo
+ * en un nodo → navegar a él; arrastrar un nodo → girarlo alrededor de la
+ * central (su distancia es su relevancia y no cambia); arrastrar el fondo
  * → desplazar; rueda → acercar o alejar. Mientras no se mueva la vista, el
  * encuadre se ajusta solo al grafo (como la cámara 3D).
  */
@@ -355,9 +357,17 @@ export class EscenaGrafo2D {
     return this.#filtro.esVisibleRelacion(relacion, this.#idCentral);
   }
 
-  /** Radio en píxeles: la central, fijo; los demás, según su relevancia. */
+  /**
+   * Radio en píxeles: la central, fijo; los demás, según su centralidad,
+   * como en 3D (la relevancia ya es la distancia a la central). La raíz
+   * cuadrada estira las centralidades pequeñas, que son la mayoría.
+   */
   #radio(nodo) {
-    let base = 5 + 11 * nodo.getRelevancia();
+    let centralidad = nodo.getCentralidad();
+    if (typeof centralidad !== "number" || Number.isNaN(centralidad) || centralidad < 0) {
+      centralidad = 0;
+    }
+    let base = 5 + 11 * Math.sqrt(Math.min(1, centralidad));
     if (nodo.getEntidad().getId() === this.#idCentral) {
       base = 16;
     }

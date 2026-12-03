@@ -76,27 +76,60 @@ prueba("SimulacionPlana: es determinista y la pareja que más transmite queda m�
     "A (0,9) más cerca de la central que B (0,2)");
 });
 
-prueba("SimulacionPlana: al cambiar de subgrafo, lo que ya estaba conserva su sitio respecto a la nueva central", function () {
+/** ¿Está p a la distancia de su relevancia s (con la fórmula de la simulación)? */
+function aSuDistancia(simulacion, p, s) {
+  return Math.abs(distancia(p, { x: 0, y: 0 }) - simulacion.distanciaSegunRelevancia(s)) < 1e-6;
+}
+
+prueba("SimulacionPlana: la distancia a la central es la de la relevancia, como en 3D, también por grupos", function () {
+  const simulacion = new SimulacionPlana();
+  comprobarIgual(simulacion.distanciaSegunRelevancia(1), 60, "S = 1, lo más cerca");
+  comprobarIgual(simulacion.distanciaSegunRelevancia(0), 460, "S = 0, lo más lejos");
+  simulacion.iniciar(crearSubgrafo("C"), null);
+  const relevancias = { A: 0.9, B: 0.2, O: 0.5 };
+  for (const id in relevancias) {
+    comprobar(aSuDistancia(simulacion, simulacion.getPosicion(id), relevancias[id]), id + " al empezar");
+  }
+  simular(simulacion, 300);
+  for (const id in relevancias) {
+    comprobar(aSuDistancia(simulacion, simulacion.getPosicion(id), relevancias[id]), id + " con las fuerzas");
+  }
+  const grupos = new Map();
+  grupos.set("A", 0);
+  grupos.set("B", 0);
+  grupos.set("O", 1);
+  simulacion.setGrupos(grupos);
+  simular(simulacion, 300);
+  for (const id in relevancias) {
+    comprobar(aSuDistancia(simulacion, simulacion.getPosicion(id), relevancias[id]), id + " por grupos");
+  }
+});
+
+prueba("SimulacionPlana: al cambiar de subgrafo, lo que ya estaba conserva su dirección respecto a la nueva central", function () {
   const simulacion = new SimulacionPlana();
   const previas = new Map();
   previas.set("C", { x: 100, y: 50 });
   previas.set("A", { x: 130, y: 90 });
   simulacion.iniciar(crearSubgrafo("C"), previas);
-  comprobarIgual(JSON.stringify(simulacion.getPosicion("A")), JSON.stringify({ x: 30, y: 40 }), "trasladado");
+  // Trasladado, (30, 40): misma dirección, (0,6; 0,8), a la distancia de S = 0,9 (100 px).
+  const a = simulacion.getPosicion("A");
+  comprobar(Math.abs(a.x - 60) < 1e-9 && Math.abs(a.y - 80) < 1e-9, "trasladado y a su distancia: " + JSON.stringify(a));
   comprobarIgual(JSON.stringify(simulacion.getPosicion("C")), JSON.stringify({ x: 0, y: 0 }), "la central, al origen");
 });
 
-prueba("SimulacionPlana: un nodo arrastrado se queda donde se suelta mientras se arrastra; la central no se arrastra", function () {
+prueba("SimulacionPlana: arrastrar un nodo lo gira hasta el puntero sin cambiar su distancia; la central no se arrastra", function () {
   const simulacion = new SimulacionPlana();
   simulacion.iniciar(crearSubgrafo("C"), null);
   simular(simulacion, 2000);
-  simulacion.arrastrar("B", 300, -200);
+  simulacion.arrastrar("B", 300, -400);
   comprobar(simulacion.estaActiva(), "se reactiva");
   simular(simulacion, 5);
-  comprobarIgual(JSON.stringify(simulacion.getPosicion("B")), JSON.stringify({ x: 300, y: -200 }), "quieto");
+  const b = simulacion.getPosicion("B");
+  // Dirección del puntero, (0,6; −0,8), a la distancia de S = 0,2 (380 px).
+  comprobar(Math.abs(b.x - 228) < 1e-9 && Math.abs(b.y + 304) < 1e-9, "quieto en la dirección del puntero: " + JSON.stringify(b));
   simulacion.soltar("B");
   simular(simulacion, 5);
-  comprobar(JSON.stringify(simulacion.getPosicion("B")) !== JSON.stringify({ x: 300, y: -200 }), "al soltarlo se mueve");
+  comprobar(aSuDistancia(simulacion, simulacion.getPosicion("B"), 0.2), "al soltarlo sigue a su distancia");
   simulacion.arrastrar("C", 50, 50);
   comprobarIgual(JSON.stringify(simulacion.getPosicion("C")), JSON.stringify({ x: 0, y: 0 }), "la central no");
 });

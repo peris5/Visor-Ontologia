@@ -578,7 +578,7 @@ python -m uvicorn servidor.app:app --port 8000
 - **Navegar**: doble clic o «Explorar su red»; «← Volver» (o `Alt + ←`).
 - **Filtrar**: pulsa un tipo en la leyenda. «Mostrar deducidos» muestra u oculta los nodos deducidos.
 - **Cámara** y **Disposición**: como antes.
-- **Vista 3D o 2D** (arriba, «Vista»): el mismo subgrafo en la escena 3D o en un plano (`src/vista2d/`: `EscenaGrafo2D`, `SimulacionPlana` y `ConmutadorEscenas`, que el controlador usa como si fuera una sola escena). En 2D se arrastran los nodos para colocarlos, se desplaza arrastrando el fondo y se acerca con la rueda; clic, doble clic, filtros, disposición y «Vista inicial» funcionan igual. Aquí el tamaño del nodo es su relevancia.
+- **Vista 3D o 2D** (arriba, «Vista»): el mismo subgrafo en la escena 3D o en un plano (`src/vista2d/`: `EscenaGrafo2D`, `SimulacionPlana` y `ConmutadorEscenas`, que el controlador usa como si fuera una sola escena). Como en 3D, la distancia de cada nodo a la central es su relevancia (`SimulacionPlana` lo coloca en cada paso sobre la circunferencia de radio `60 + 400 × (1 − S)` píxeles: las fuerzas y el usuario solo pueden girarlo) y el tamaño, su centralidad. Se arrastran los nodos para girarlos alrededor de la central, se desplaza arrastrando el fondo y se acerca con la rueda; clic, doble clic, filtros, disposición y «Vista inicial» funcionan igual.
 
 ## Lista de comprobación (a mano)
 
